@@ -31,7 +31,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One WebView on Hopbook's own files: full screen, offline, portrait. */
+/** One WebView on Hopbook's own files: full screen, offline, upright or on its side. */
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 41, REQ_AUDIO = 42;
     private WebView webView;
