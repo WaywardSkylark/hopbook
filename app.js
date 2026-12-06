@@ -250,16 +250,32 @@ function pagesChanged(before, beforeCur) {
   changed(true);
 }
 function go(i) { cur = Math.max(0, Math.min(doc.pages.length - 1, i)); refresh(); }
-function addPage(p) {
+function addPage(p, before = false) {
   if (doc.pages.length >= MAXPAGES) return say('The book is full: ' + MAXPAGES + ' pages.');
-  const before = doc.pages.slice(), beforeCur = cur;
-  doc.pages.splice(cur + 1, 0, p); cur++;
-  pagesChanged(before, beforeCur); hop();
+  const pagesBefore = doc.pages.slice(), beforeCur = cur, at = before ? cur : cur + 1;
+  doc.pages.splice(at, 0, p); cur = at;
+  pagesChanged(pagesBefore, beforeCur); hop();
 }
 function removePage(i) {
   const before = doc.pages.slice(), beforeCur = cur;
   doc.pages.splice(i, 1); cur = Math.min(i, doc.pages.length - 1);
   pagesChanged(before, beforeCur);
+}
+function movePage(from, to) {
+  if (from < 0 || from >= doc.pages.length) return;
+  to = Math.max(0, Math.min(doc.pages.length, to));
+  const at = to > from ? to - 1 : to;
+  if (at === from) return;
+  const currentPage = doc.pages[cur], pagesBefore = doc.pages.slice(), beforeCur = cur;
+  const [p] = doc.pages.splice(from, 1);
+  doc.pages.splice(at, 0, p); cur = doc.pages.indexOf(currentPage);
+  pagesChanged(pagesBefore, beforeCur);
+  say('Moved page ' + (from + 1) + ' to ' + (at + 1) + '.');
+}
+function reversePages() {
+  const currentPage = doc.pages[cur], pagesBefore = doc.pages.slice(), beforeCur = cur;
+  doc.pages.reverse(); cur = doc.pages.indexOf(currentPage);
+  pagesChanged(pagesBefore, beforeCur); say('All pages reversed. Undo puts them back.');
 }
 // ---- front and back: visibility is only a view, never saved; the other three commands change the page ----
 const layerShown = (i = layer) => !hidden[i];
@@ -307,13 +323,19 @@ function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoun
 function say(t) { $('say').textContent = t; }
 
 // ---- screen ----
-let thumbs = [];
+let thumbs = [], dragPage = null;
 function thumb(i) { const c = thumbs[i]; if (c) paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden)); }
 function rebuildStrip() {
   const s = $('strip'); s.textContent = ''; thumbs = [];
   doc.pages.forEach((p, i) => {
-    const c = document.createElement('canvas'); c.width = W; c.height = H; c.im = c.getContext('2d').createImageData(W, H); c.title = 'Page ' + (i + 1);
-    c.onclick = () => { stop(); go(i); }; s.appendChild(c); thumbs.push(c); thumb(i);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; c.im = c.getContext('2d').createImageData(W, H); c.title = 'Page ' + (i + 1) + ' (drag to move)';
+    c.draggable = true; c.onclick = () => { stop(); go(i); };
+    c.ondragstart = e => { dragPage = i; c.classList.add('dragging'); e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; };
+    c.ondragend = () => { c.classList.remove('dragging'); document.querySelectorAll('#strip canvas').forEach(x => x.classList.remove('drop')); };
+    c.ondragover = e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; c.classList.add('drop'); };
+    c.ondragleave = () => c.classList.remove('drop');
+    c.ondrop = e => { e.preventDefault(); c.classList.remove('drop'); if (dragPage === null) return; const r = c.getBoundingClientRect(); movePage(dragPage, i + (e.clientX > r.left + r.width / 2 ? 1 : 0)); dragPage = null; };
+    s.appendChild(c); thumbs.push(c); thumb(i);
   });
 }
 function refresh() {
@@ -334,6 +356,7 @@ function refresh() {
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
+  $('moveearlier').disabled = cur === 0; $('movelater').disabled = cur === doc.pages.length - 1;
   const hasSel = selActive();
   ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = !hasSel; });
   $('sel-paste').disabled = !clip;
@@ -636,6 +659,10 @@ on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()
 on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
+on('addbefore', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p, true); say('Empty page added before this one.'); });
+on('moveearlier', () => { stop(); movePage(cur, cur - 1); });
+on('movelater', () => { stop(); movePage(cur, cur + 2); });
+on('reverse', () => { stop(); reversePages(); });
 on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
 on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
 on('new', () => openBook(newBook()));
@@ -804,6 +831,24 @@ function selftest() {
   hidden = [false, false]; onion = false;
   ok('ghost off means no ghost pages', ghostPages().length === 0);
   onion = true; ghostBack = 1; ghostAhead = false;
+  doc = { id: 'arr', name: 'Arrange', paper: 0, speed: 5, loop: true, pages: [0, 1, 2, 3].map(i => { const p = blankPage(); p.mk = i; return p; }) };
+  cur = 0; undoS = []; redoS = []; movePage(0, 2);
+  ok('move later carries the current page and the order round it', doc.pages.map(p => p.mk).join() === '1,0,2,3' && cur === 1 && doc.pages[cur].mk === 0);
+  swapHistory(undoS, redoS);
+  ok('moving a page can be undone', doc.pages.map(p => p.mk).join() === '0,1,2,3' && cur === 0);
+  cur = 2; movePage(2, 1);
+  ok('move earlier works the same way', doc.pages.map(p => p.mk).join() === '0,2,1,3' && cur === 1);
+  swapHistory(undoS, redoS);
+  cur = 0; undoS = []; reversePages();
+  ok('reverse all pages turns the book round and stays on the page', doc.pages.map(p => p.mk).join() === '3,2,1,0' && cur === 3 && doc.pages[cur].mk === 0);
+  swapHistory(undoS, redoS);
+  ok('reversing all pages can be undone', doc.pages.map(p => p.mk).join() === '0,1,2,3' && cur === 0);
+  cur = 1; undoS = []; const qb = blankPage(); qb.mk = 9; addPage(qb, true);
+  ok('insert before puts a new page in front of this one', doc.pages.map(p => p.mk).join() === '0,9,1,2,3' && cur === 1 && doc.pages[2].mk === 1);
+  swapHistory(undoS, redoS);
+  ok('insert before can be undone', doc.pages.map(p => p.mk).join() === '0,1,2,3' && cur === 1);
+  ok('thumbnails can be dragged and the page menu has reverse', thumbs.length === 4 && thumbs[0].draggable === true && $('reverse').textContent === 'Reverse all pages');
+  go(0); ok('move earlier is off on the first page', $('moveearlier').disabled === true && $('movelater').disabled === false);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
