@@ -47,10 +47,15 @@
     <div class="row"><button data-tool="fill" title="Fill an enclosed area (F)">Fill</button><button data-tool="move" title="Slide the whole layer (M)">Move</button></div>
     <div class="row"><button data-tool="line" title="Straight line: drag end to end; Shift for 45 degrees">Line</button><button data-tool="box" title="Box: drag corner to corner; Shift for a square">Box</button></div>
     <div class="row"><button data-tool="oval" title="Oval: drag inside its box; Shift for a circle">Oval</button></div>
+    <div class="row"><button data-tool="select" title="Select a box on this layer (S)">Select</button></div>
     <h2>Size</h2>
     <div class="row" id="sizes"></div>
     <h2>Pattern</h2>
     <div class="row" id="pats"></div>
+    <h2>Selection</h2>
+    <div class="row"><button id="sel-copy" title="Copy the selected box (Ctrl+C)">Copy</button><button id="sel-cut" title="Cut the selected box (Ctrl+X)">Cut</button></div>
+    <div class="row"><button id="sel-paste" title="Paste the copied box (Ctrl+V)">Paste</button><button id="sel-del" title="Delete the selected box (Delete)">Delete</button></div>
+    <div class="row"><button id="sel-flipx" title="Flip the selected box sideways">Flip sideways</button><button id="sel-flipy" title="Flip the selected box upside down">Flip upside down</button></div>
     <h2>Page</h2>
     <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
     <div class="row"><button id="clear" title="Wipe this layer on this page">Wipe layer</button></div>

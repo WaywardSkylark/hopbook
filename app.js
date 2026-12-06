@@ -12,6 +12,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pages: [blankPage()] });
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
+let sel = null, selecting = null, clip = null;
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
@@ -69,6 +70,83 @@ function shape(a, x0, y0, x1, y1, kind, shift) {
     line(a, Math.round(px), Math.round(py), Math.round(nx), Math.round(ny), 1); px = nx; py = ny;
   }
 }
+// ---- selection: a box on the current layer, and a clipboard that outlives pages ----
+const clampX = x => Math.max(0, Math.min(W - 1, x)), clampY = y => Math.max(0, Math.min(H - 1, y));
+function rectOf(x0, y0, x1, y1) { const x = Math.min(x0, x1), y = Math.min(y0, y1); return { x, y, w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1 }; }
+function selActive() { return !!sel && sel.i === cur && sel.layer === layer; }
+function regionData(a, x, y, w, h) {
+  const d = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) d[j * w + i] = a[(y + j) * W + x + i];
+  return d;
+}
+function blitData(a, d, x, y, w, h) {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[j * w + i] && x + i >= 0 && x + i < W && y + j >= 0 && y + j < H) a[(y + j) * W + x + i] = 1;
+}
+function clearBox(a, x, y, w, h) {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[(y + j) * W + x + i] = 0;
+}
+function dropSel() { if (sel || selecting) { sel = null; selecting = null; draw(); refresh(); } }
+function copySel() {
+  if (!selActive()) return say('Select a box with the Select tool first.');
+  clip = { x: sel.x, y: sel.y, w: sel.w, h: sel.h, d: regionData(doc.pages[sel.i].l[sel.layer], sel.x, sel.y, sel.w, sel.h) };
+  say('Copied a ' + sel.w + ' x ' + sel.h + ' box. Paste it on this page or another.');
+  refresh();
+}
+function cutSel() {
+  if (!selActive()) return say('Select a box with the Select tool first.');
+  copySel(); snap(); clearBox(doc.pages[cur].l[layer], sel.x, sel.y, sel.w, sel.h); changed();
+  say('Cut a ' + sel.w + ' x ' + sel.h + ' box. Paste it where you want it.');
+}
+function pasteSel() {
+  if (!clip) return say('Nothing to paste: copy or cut a box first.');
+  snap();
+  blitData(doc.pages[cur].l[layer], clip.d, clip.x, clip.y, clip.w, clip.h);
+  sel = { i: cur, layer, x: clip.x, y: clip.y, w: clip.w, h: clip.h };
+  changed();
+  say('Pasted at the place it came from. Drag it to move it.');
+}
+function flipSel(sideways) {
+  if (!selActive()) return say('Select a box with the Select tool first.');
+  snap();
+  const a = doc.pages[cur].l[layer], d = regionData(a, sel.x, sel.y, sel.w, sel.h), w = sel.w, h = sel.h;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) a[(sel.y + j) * W + sel.x + i] = sideways ? d[j * w + w - 1 - i] : d[(h - 1 - j) * w + i];
+  changed(); say(sideways ? 'Flipped the box sideways.' : 'Flipped the box upside down.');
+}
+function deleteSel() {
+  if (!selActive()) return say('Select a box with the Select tool first.');
+  snap(); clearBox(doc.pages[cur].l[layer], sel.x, sel.y, sel.w, sel.h); changed();
+  say('Deleted what was in the box. Undo brings it back.');
+}
+function inSel(x, y) { return selActive() && x >= sel.x && y >= sel.y && x < sel.x + sel.w && y < sel.y + sel.h; }
+function beginSelect(x, y) {
+  if (inSel(x, y)) {
+    snap();
+    const a = doc.pages[cur].l[layer], d = regionData(a, sel.x, sel.y, sel.w, sel.h);
+    clearBox(a, sel.x, sel.y, sel.w, sel.h);
+    const src = a.slice();
+    selecting = { type: 'move', d, src, w: sel.w, h: sel.h, x0: sel.x, y0: sel.y, ox: x, oy: y };
+  } else {
+    sel = null; selecting = { type: 'box', x0: clampX(x), y0: clampY(y), x1: clampX(x), y1: clampY(y) };
+  }
+  draw();
+}
+function moveSelect(x, y) {
+  const s = selecting; if (!s) return;
+  if (s.type === 'move') {
+    const nx = Math.max(0, Math.min(W - s.w, s.x0 + x - s.ox)), ny = Math.max(0, Math.min(H - s.h, s.y0 + y - s.oy));
+    const a = doc.pages[cur].l[layer]; a.set(s.src); blitData(a, s.d, nx, ny, s.w, s.h);
+    sel = { i: cur, layer, x: nx, y: ny, w: s.w, h: s.h };
+  } else { s.x1 = clampX(x); s.y1 = clampY(y); }
+  draw();
+}
+function finishSelect() {
+  if (!selecting) return;
+  const s = selecting; selecting = null;
+  if (s.type === 'move') { changed(); return; }
+  const r = rectOf(s.x0, s.y0, s.x1, s.y1);
+  sel = r.w >= 2 && r.h >= 2 ? { i: cur, layer, x: r.x, y: r.y, w: r.w, h: r.h } : null;
+  refresh();
+}
 // one page as palette indices (front layer over back layer over paper)
 function indices(p, ghost) {
   const out = new Uint8Array(N), a = p.l[0], b = p.l[1], ca = p.c[0] + 1, cb = p.c[1] + 1;
@@ -80,7 +158,17 @@ function paint(target, im, idx, paper = doc.paper) {
   for (let i = 0, j = 0; i < N; i++, j += 4) { const c = pal[idx[i]]; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
   target.putImageData(im, 0, 0);
 }
-const draw = () => paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null));
+const draw = () => { paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null)); drawOverlay(); };
+function drawOverlay() {
+  let r = null;
+  if (selecting && selecting.type === 'box') r = rectOf(selecting.x0, selecting.y0, selecting.x1, selecting.y1);
+  else if (sel && sel.i === cur && sel.layer === layer) r = sel;
+  if (!r || r.w < 2 || r.h < 2) return;
+  ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = doc.paper ? '#fbf4e2' : '#2a211c'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+  ctx.lineDashOffset = 4; ctx.strokeStyle = '#e0486e'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+  ctx.restore();
+}
 
 // ---- pages, undo ----
 // History is a list of steps: a page's contents before an edit, or the page order before a page was added or removed.
@@ -135,6 +223,7 @@ function rebuildStrip() {
   });
 }
 function refresh() {
+  if (sel && (sel.i !== cur || sel.layer !== layer)) sel = null;
   draw();
   $('count').textContent = (cur + 1) + ' / ' + doc.pages.length;
   thumbs.forEach((c, i) => c.classList.toggle('cur', i === cur));
@@ -147,6 +236,9 @@ function refresh() {
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('dark').classList.toggle('on', !!doc.paper);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
+  const hasSel = selActive();
+  ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = !hasSel; });
+  $('sel-paste').disabled = !clip;
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
@@ -163,6 +255,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
   stop(); cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
+  if (tool === 'select') { beginSelect(x, y); return; }
   if (tool === 'fill') { snap(); if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
   snap();
   if (SHAPES.includes(tool)) { stroke = { x0: x, y0: y, x, y, src: a.slice(), shape: tool }; shape(a, x, y, x, y, tool, false); draw(); return; }
@@ -171,14 +264,17 @@ cv.addEventListener('pointerdown', e => {
   draw();
 });
 cv.addEventListener('pointermove', e => {
+  const [x, y] = at(e);
+  if (tool === 'select') { if (selecting) moveSelect(x, y); return; }
   if (!stroke) return;
-  const [x, y] = at(e), p = doc.pages[cur];
+  const p = doc.pages[cur];
   if (stroke.shape) { p.l[layer].set(stroke.src); shape(p.l[layer], stroke.x0, stroke.y0, x, y, stroke.shape, e.shiftKey); }
   else if (tool === 'move') p.l[layer] = shifted(stroke.src, x - stroke.x0, y - stroke.y0);
   else line(p.l[layer], stroke.x, stroke.y, x, y, tool === 'pen' ? 1 : 0);
   stroke.x = x; stroke.y = y; draw();
 });
 const endStroke = e => {
+  if (selecting) { finishSelect(); return; }
   if (!stroke) return;
   if (stroke.shape) { const a = doc.pages[cur].l[layer]; a.set(stroke.src); shape(a, stroke.x0, stroke.y0, stroke.x, stroke.y, stroke.shape, e.shiftKey); }
   stroke = null; changed();
@@ -266,7 +362,7 @@ function screen(name) {
   if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
-function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
+function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
@@ -360,12 +456,15 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
 });
 INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
 const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.',
-  line: 'Line: drag from one end to the other. Hold Shift for 45 degree steps.', box: 'Box: drag from one corner to the opposite one. Hold Shift for a square.', oval: 'Oval: drag inside its box. Hold Shift for a circle.' };
+  line: 'Line: drag from one end to the other. Hold Shift for 45 degree steps.', box: 'Box: drag from one corner to the opposite one. Hold Shift for a square.', oval: 'Oval: drag inside its box. Hold Shift for a circle.',
+  select: 'Select: drag a box round part of this layer. Drag inside it to move; Ctrl+C, X and V copy, cut and paste; Esc drops it.' };
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
 on('clear', () => { snap(); doc.pages[cur].l[layer].fill(0); changed(); });
+on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
+on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on('sel-del', deleteSel);
 on('onion', () => { onion = !onion; say(onion ? 'Ghost on: the page before shows faintly, to draw the next step over.' : 'Ghost off.'); refresh(); });
 on('dark', () => { doc.paper ^= 1; changed(true); });
 on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
@@ -390,9 +489,12 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
   const map = { arrowleft: 'prev', arrowright: 'next', home: 'first', end: 'last', ' ': 'play', n: 'add', d: 'dup', o: 'onion' };
   if (c && k === 'z') $(e.shiftKey ? 'redo' : 'undo').click(); else if (c && k === 'y') $('redo').click();
+  else if (c && k === 'c') copySel(); else if (c && k === 'x') cutSel(); else if (c && k === 'v') pasteSel();
   else if (c) return;
+  else if (k === 'escape') dropSel();
+  else if ((k === 'delete' || k === 'backspace') && selActive()) deleteSel();
   else if (map[k]) $(map[k]).click();
-  else if ('pefm'.includes(k) && k.length === 1) document.querySelector(`[data-tool=${{ p: 'pen', e: 'erase', f: 'fill', m: 'move' }[k]}]`).click();
+  else if ('pefms'.includes(k) && k.length === 1) document.querySelector(`[data-tool=${{ p: 'pen', e: 'erase', f: 'fill', m: 'move', s: 'select' }[k]}]`).click();
   else if (k === '1' || k === '2') document.querySelector(`[data-layer="${+k - 1}"]`).click();
   else return;
   e.preventDefault();
@@ -428,6 +530,38 @@ function selftest() {
   let patterned = true; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sp[y * W + x] && (x + y) % 2) patterned = false;
   ok('shapes use the current size and pattern', spc > 30 && spc < 99 && patterned);
   size = 1; pat = 0;
+  doc = { id: 'sel', name: 'Select', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  cur = 0; layer = 0; undoS = []; redoS = []; clip = null; sel = null;
+  const sa = doc.pages[0].l[0];
+  sa[10 * W + 20] = 1; sa[10 * W + 21] = 1; sa[12 * W + 20] = 1; sa[13 * W + 22] = 1;
+  sel = { i: 0, layer: 0, x: 20, y: 10, w: 4, h: 4 };
+  copySel();
+  ok('copy takes the selected box', !!clip && clip.w === 4 && clip.h === 4 && clip.d[0] === 1 && clip.d[1] === 1 && clip.d[2 * 4] === 1 && clip.d[3 * 4 + 2] === 1);
+  cur = 1; layer = 0;
+  pasteSel();
+  ok('paste on another page lands at the same spot, selected', doc.pages[1].l[0][10 * W + 20] === 1 && doc.pages[1].l[0][12 * W + 20] === 1 && doc.pages[1].l[0][13 * W + 22] === 1 && selActive() && sel.x === 20 && sel.y === 10);
+  cutSel();
+  ok('cut takes the box away and keeps it on the clipboard', doc.pages[1].l[0][10 * W + 20] === 0 && doc.pages[1].l[0][13 * W + 22] === 0 && clip.d[0] === 1);
+  layer = 1; sel = null; pasteSel();
+  ok('paste works on another layer', doc.pages[1].l[1][10 * W + 20] === 1 && doc.pages[1].l[1][13 * W + 22] === 1 && selActive() && sel.layer === 1);
+  const fs = doc.pages[1].l[0]; fs.fill(0); cur = 1; layer = 0;
+  fs[5 * W + 4] = 1; fs[6 * W + 4] = 1; fs[5 * W + 5] = 1;
+  sel = { i: 1, layer: 0, x: 4, y: 4, w: 4, h: 4 }; flipSel(true);
+  ok('flip sideways mirrors the box', fs[5 * W + 7] === 1 && fs[6 * W + 7] === 1 && fs[5 * W + 6] === 1 && fs[5 * W + 4] === 0 && fs[5 * W + 5] === 0);
+  fs.fill(0); fs[4 * W + 6] = 1; fs[5 * W + 7] = 1; flipSel(false);
+  ok('flip upside down mirrors the box', fs[7 * W + 6] === 1 && fs[6 * W + 7] === 1 && fs[4 * W + 6] === 0);
+  fs.fill(0); fs[5 * W + 5] = 1; sel = { i: 1, layer: 0, x: 4, y: 4, w: 4, h: 4 }; undoS = []; redoS = []; deleteSel();
+  ok('delete empties the selected box', fs[5 * W + 5] === 0);
+  swapHistory(undoS, redoS);
+  ok('delete can be undone', fs[5 * W + 5] === 1);
+  sel = { i: 1, layer: 0, x: 4, y: 4, w: 4, h: 4 }; dropSel();
+  ok('Escape drops the selection', sel === null);
+  fs.fill(0); fs[5 * W + 5] = 1; sel = { i: 1, layer: 0, x: 4, y: 4, w: 4, h: 4 }; undoS = []; redoS = [];
+  beginSelect(5, 5); moveSelect(8, 6); finishSelect();
+  ok('dragging a selection moves it and leaves the old place empty', fs[6 * W + 8] === 1 && fs[5 * W + 5] === 0 && sel.x === 7 && sel.y === 5);
+  swapHistory(undoS, redoS);
+  ok('moving a selection can be undone', fs[5 * W + 5] === 1 && fs[6 * W + 8] === 0);
+  sel = null; clip = null; layer = 0;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
