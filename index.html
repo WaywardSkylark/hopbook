@@ -63,7 +63,9 @@
     <div class="row"><button id="zoom" title="Zoom the page: 1x, 2x, 4x (mouse wheel)">Zoom 1x</button></div>
     <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
     <div class="row"><button id="clear" title="Wipe this layer on this page">Wipe layer</button></div>
-    <div class="row"><button id="onion" title="Show the page before, faintly (O)">Ghost</button><button id="dark" title="Light or dark paper for the whole book">Paper</button></div>
+    <div class="row"><button id="onion" title="Show earlier pages faintly (O)">Ghost</button><button id="dark" title="Light or dark paper for the whole book">Paper</button></div>
+    <div class="row"><button data-ghost="1" title="Ghost one page back">1 back</button><button data-ghost="2" title="Ghost two pages back">2 back</button><button data-ghost="3" title="Ghost three pages back">3 back</button></div>
+    <div class="row"><button id="ghostafter" title="Also show the page after, faintly">Ghost after</button></div>
   </section>
   <div id="stage"><canvas id="paper" width="256" height="192" aria-label="Drawing page"></canvas></div>
   <section class="panel" aria-label="Layers">

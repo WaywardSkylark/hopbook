@@ -1,7 +1,8 @@
 'use strict';
 const W = 256, H = 192, N = W * H, FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], SIZES = [1, 2, 3, 5, 8], MAXPAGES = 999;
-// colour slots, also the GIF palette: 0 paper, 1 contrast ink, 2 berry, 3 leaf, 4 ghost
-const PAL = [[[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [226, 214, 190]], [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [70, 62, 76]]];
+// colour slots, also the GIF palette: 0 paper, 1 contrast ink, 2 berry, 3 leaf, 4-6 ghost (near to far)
+const PAL = [[[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [226, 214, 190], [235, 226, 207], [243, 236, 219]],
+  [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [70, 62, 76], [58, 52, 64], [47, 41, 52]]];
 const INKNAMES = ['Ink', 'Berry', 'Leaf'];
 const PATS = [(x, y) => true, (x, y) => ((x + y) & 1) === 0, (x, y) => (x & 1) === 0 && (y & 1) === 0, (x, y) => (y & 1) === 0];
 // eight 8 x 8 one-bit pictures, drawn as text so they stay easy to read and change
@@ -25,6 +26,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
+let ghostBack = 1, ghostAhead = false;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
@@ -180,10 +182,14 @@ function finishSelect() {
   refresh();
 }
 // one page as palette indices (front layer over back layer over paper)
-function indices(p, ghost, hide = null) {
+function indices(p, ghosts, hide = null) {
   const out = new Uint8Array(N), a = p.l[0], b = p.l[1], ca = p.c[0] + 1, cb = p.c[1] + 1;
   const fa = !hide || !hide[0], fb = !hide || !hide[1];
-  for (let i = 0; i < N; i++) out[i] = fa && a[i] ? ca : fb && b[i] ? cb : ghost && (fa && ghost.l[0][i] || fb && ghost.l[1][i]) ? 4 : 0;
+  for (let i = 0; i < N; i++) {
+    if (fa && a[i]) out[i] = ca;
+    else if (fb && b[i]) out[i] = cb;
+    else if (ghosts) for (const g of ghosts) if (fa && g.p.l[0][i] || fb && g.p.l[1][i]) { out[i] = g.shade; break; }
+  }
   return out;
 }
 function paint(target, im, idx, paper = doc.paper) {
@@ -191,7 +197,14 @@ function paint(target, im, idx, paper = doc.paper) {
   for (let i = 0, j = 0; i < N; i++, j += 4) { const c = pal[idx[i]]; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
   target.putImageData(im, 0, 0);
 }
-const draw = () => { paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null, hidden)); drawOverlay(); };
+function ghostPages() {
+  if (!onion || timer) return [];
+  const g = [];
+  for (let k = 1; k <= ghostBack; k++) if (cur - k >= 0) g.push({ p: doc.pages[cur - k], shade: 3 + k });
+  if (ghostAhead && cur + 1 < doc.pages.length) g.push({ p: doc.pages[cur + 1], shade: 4 });
+  return g;
+}
+const draw = () => { paint(ctx, img, indices(doc.pages[cur], ghostPages(), hidden)); drawOverlay(); };
 function drawOverlay() {
   let r = null;
   if (selecting && selecting.type === 'box') r = rectOf(selecting.x0, selecting.y0, selecting.x1, selecting.y1);
@@ -317,6 +330,8 @@ function refresh() {
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
   [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('dark').classList.toggle('on', !!doc.paper);
+  document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
+  $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
   const hasSel = selActive();
@@ -611,7 +626,9 @@ on('swap', swapLayers); on('merge', mergeLayer); on('lnext', copyLayerToNext);
 on('clear', () => { if (!needShown(layer)) return; snap(); doc.pages[cur].l[layer].fill(0); changed(); });
 on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
 on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on('sel-del', deleteSel);
-on('onion', () => { onion = !onion; say(onion ? 'Ghost on: the page before shows faintly, to draw the next step over.' : 'Ghost off.'); refresh(); });
+on('onion', () => { onion = !onion; say(onion ? 'Ghost on: ' + ghostBack + ' page' + (ghostBack > 1 ? 's' : '') + ' before' + (ghostAhead ? ' and the page after' : '') + ' show faintly.' : 'Ghost off.'); refresh(); });
+document.querySelectorAll('[data-ghost]').forEach(b => b.onclick = () => { ghostBack = +b.dataset.ghost; onion = true; say('Ghost ' + ghostBack + ' page' + (ghostBack > 1 ? 's' : '') + ' back.'); refresh(); });
+on('ghostafter', () => { ghostAhead = !ghostAhead; if (ghostAhead) onion = true; say(ghostAhead ? 'Also showing the page after, faintly.' : 'Not showing the page after.'); refresh(); });
 on('dark', () => { doc.paper ^= 1; changed(true); });
 on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
 on('prev', () => { stop(); go(cur - 1); });
@@ -777,6 +794,16 @@ function selftest() {
   $('del').click();
   ok('removing a page asks nothing and says undo brings it back', doc.pages.length === 1 && $('say').textContent === 'Page removed. Undo brings it back.');
   swapHistory(undoS, redoS); hidden = [false, false]; layer = 0; sel = null; clip = null;
+  doc = { id: 'gh', name: 'Ghosts', paper: 0, speed: 5, loop: true, pages: [0, 1, 2, 3, 4].map(() => blankPage()) };
+  cur = 3; onion = true; ghostBack = 2; ghostAhead = true;
+  doc.pages[2].l[0][0] = 1; doc.pages[1].l[0][1] = 1; doc.pages[4].l[0][2] = 1;
+  const gp = ghostPages(), gi = indices(doc.pages[3], gp);
+  ok('ghost shows two pages back and the page after, further back fainter', gp.length === 3 && gp[0].p === doc.pages[2] && gp[0].shade === 4 && gp[1].p === doc.pages[1] && gp[1].shade === 5 && gp[2].p === doc.pages[4] && gi[0] === 4 && gi[1] === 5 && gi[2] === 4);
+  hidden = [true, false]; const gh = indices(doc.pages[3], gp, hidden);
+  ok('hiding a layer keeps it out of ghosts too', gh[0] === 0 && gh[1] === 0 && gh[2] === 0);
+  hidden = [false, false]; onion = false;
+  ok('ghost off means no ghost pages', ghostPages().length === 0);
+  onion = true; ghostBack = 1; ghostAhead = false;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
