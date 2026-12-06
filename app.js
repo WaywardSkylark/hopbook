@@ -560,7 +560,7 @@ function setZoom(z) {
 
 // ---- phone layout: a bottom drawer holds the panels, and the page uses the width it has ----
 const mobileQuery = window.matchMedia('(max-width: 600px), (max-height: 500px)');   // a phone upright, or on its side
-let drawerOpen = false;
+let drawerOpen = false, barHidden = false;
 const sideways = (w, h) => w > h && h <= 500;
 function layoutForScreen(mobile = mobileQuery.matches) {
   const mainEl = document.querySelector('main'), stageEl = $('stage');
@@ -578,6 +578,15 @@ function toggleDrawer() {
   if (!document.body.classList.contains('mobile')) return;
   drawerOpen = !drawerOpen; document.body.classList.toggle('drawer-open', drawerOpen);
   $('drawertoggle').setAttribute('aria-expanded', String(drawerOpen)); $('drawer').setAttribute('aria-hidden', String(!drawerOpen));
+}
+function togglePageBar() {
+  if (!document.body.classList.contains('mobile')) return;
+  barHidden = !barHidden;
+  document.body.classList.toggle('bar-hidden', barHidden);
+  $('barhide').textContent = barHidden ? '▴' : '▾';
+  $('barhide').title = barHidden ? 'Show the page bar' : 'Hide the page bar';
+  $('barhide').setAttribute('aria-expanded', String(!barHidden));
+  fit();
 }
 // ---- pointer ----
 let stroke = null;
@@ -1093,7 +1102,7 @@ on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
 on('s-settings', () => screen('settings')); on('set-back', () => screen('splash'));
-on('drawertoggle', toggleDrawer); on('drawerclose', toggleDrawer);
+on('drawertoggle', toggleDrawer); on('drawerclose', toggleDrawer); on('barhide', togglePageBar);
 ['set-left', 'set-sound', 'set-motion', 'set-ghost', 'set-after'].forEach(id => $(id).onchange = () => {
   settings.left = $('set-left').checked; settings.sound = $('set-sound').checked; settings.reduce = $('set-motion').checked;
   settings.ghostBack = +$('set-ghost').value; settings.ghostAhead = $('set-after').checked;
@@ -1442,6 +1451,10 @@ function selftest() {
   ok('a phone uses the full width for the page', phoneScale > 1.46 && deskScale === 1 && fitScale(1000, 800, false) > 1);
   const barGroups = [...document.querySelectorAll('#bar > .barrow')].map(g => g.id).join();
   ok('the phone page bar has page/Play, speed/hold, modes and page commands in order', barGroups === 'barpage,barspeed,barmode,barpages' && $('barpage').contains($('play')) && $('barspeed').contains($('speed')) && $('barspeed').contains($('hold')) && $('barmode').contains($('loop')) && $('barmode').contains($('pingpong')) && $('barpages').contains($('add')) && $('barpages').contains($('pagemenu')));
+  layoutForScreen(true); barHidden = false; togglePageBar();
+  ok('the phone hide tab hides the page bar and strip', document.body.classList.contains('bar-hidden') && getComputedStyle($('bar')).display === 'none' && getComputedStyle($('strip')).display === 'none' && $('barhide').getAttribute('aria-expanded') === 'false');
+  togglePageBar(); ok('the tab brings them back', !document.body.classList.contains('bar-hidden') && getComputedStyle($('bar')).display !== 'none' && $('barhide').getAttribute('aria-expanded') === 'true');
+  barHidden = false; document.body.classList.remove('bar-hidden'); layoutForScreen(false);
   const toolsPanel = document.querySelector('.panel[aria-label="Tools"]');
   layoutForScreen(true);
   toggleDrawer();

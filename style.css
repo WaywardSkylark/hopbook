@@ -33,7 +33,7 @@ button:disabled { opacity: .45; cursor: default; }
 .dot { width: 30px; height: 30px; flex: none !important; padding: 0; display: grid; place-items: center; }
 .dot i { display: block; border-radius: 50%; background: var(--ink); }
 .pat { height: 30px; padding: 0; background-color: var(--cream); }
-footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; position: relative; }
 #bar { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .barrow { display: contents; }
 #count { min-width: 92px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -104,6 +104,11 @@ header > button { margin-bottom: 14px; }
 /* phone layout: large page, tools in a bottom drawer, finger-sized buttons */
 #drawertoggle { display: none; }
 #drawer { display: none; }
+#barhide { display: none; }
+body.mobile #barhide { display: grid; place-items: center; position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 64px; height: 40px; padding: 0; z-index: 30; border-radius: 14px 14px 0 0; font-size: 18px; line-height: 1; }
+body.mobile.bar-hidden #bar, body.mobile.bar-hidden #strip { display: none; }
+body.mobile.bar-hidden footer { padding: 0; gap: 0; min-height: 0; height: 0; }
+body.mobile.bar-hidden #barhide { position: fixed; top: auto; bottom: 0; left: 50%; transform: translateX(-50%); width: 64px; height: 40px; border-radius: 14px 14px 0 0; }
 body.mobile { font-size: 15px; }
 body.mobile header { height: 58px; gap: 6px; padding: 4px 8px 0; align-items: center; }
 body.mobile #bunny { width: 44px; height: 48px; }
