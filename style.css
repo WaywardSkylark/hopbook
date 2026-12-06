@@ -38,6 +38,7 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 #bar { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #count { min-width: 92px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
 #speed { width: 130px; accent-color: var(--meadow); }
+#hold { width: 104px; accent-color: var(--meadow); }
 #strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; height: 74px; }
 #strip canvas { flex: none; height: 54px; width: 72px; border: 3px solid var(--deep); border-radius: 8px; background: var(--cream); image-rendering: pixelated; cursor: pointer; opacity: .8; }
 #strip canvas.cur { border-color: var(--carrot); opacity: 1; transform: translateY(-3px); }

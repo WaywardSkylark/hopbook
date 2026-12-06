@@ -18,8 +18,9 @@ const STAMPS = [
 ];
 const STAMPW = 8, STAMPSCALES = [1, 2, 3], STAMPSIZES = ['Small', 'Medium', 'Large'];
 const $ = id => document.getElementById(id);
-const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1] });
-const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice() });
+const holdOf = p => Number.isInteger(p.h) && p.h >= 1 && p.h <= 8 ? p.h : 1;
+const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1], h: 1 });
+const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h: holdOf(p) });
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pages: [blankPage()] });
@@ -324,7 +325,16 @@ function say(t) { $('say').textContent = t; }
 
 // ---- screen ----
 let thumbs = [], dragPage = null;
-function thumb(i) { const c = thumbs[i]; if (c) paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden)); }
+function thumb(i) {
+  const c = thumbs[i]; if (!c) return;
+  paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden));
+  const h = holdOf(doc.pages[i]);
+  if (h > 1) {
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(42,33,28,.85)'; g.beginPath(); g.arc(24, 24, 19, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(h), 24, 26);
+  }
+}
 function rebuildStrip() {
   const s = $('strip'); s.textContent = ''; thumbs = [];
   doc.pages.forEach((p, i) => {
@@ -355,6 +365,7 @@ function refresh() {
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
+  $('hold').value = holdOf(doc.pages[cur]); $('holdn').textContent = holdOf(doc.pages[cur]) + ' beat' + (holdOf(doc.pages[cur]) > 1 ? 's' : '');
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
   $('moveearlier').disabled = cur === 0; $('movelater').disabled = cur === doc.pages.length - 1;
   const hasSel = selActive();
@@ -453,37 +464,43 @@ cv.addEventListener('wheel', e => {
 
 // ---- playing ----
 function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
+const playWait = p => 1000 / FPS[doc.speed] * holdOf(p);
+function schedulePlay() {
+  timer = setTimeout(() => {
+    if (!timer) return;
+    if (cur < doc.pages.length - 1) cur++; else if (doc.loop) cur = 0; else return stop();
+    refresh();
+    schedulePlay();
+  }, playWait(doc.pages[cur]));
+}
 function play() {
   if (timer) return stop();
   if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
   if (cur === doc.pages.length - 1) cur = 0;
-  timer = setInterval(() => {
-    if (cur < doc.pages.length - 1) cur++; else if (doc.loop) cur = 0; else return stop();
-    refresh();
-  }, 1000 / FPS[doc.speed]);
   refresh();
+  schedulePlay();
 }
 
 // ---- keeping the book: in the browser, as a file, as a GIF ----
 function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
-const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack) })) });
+const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p) })) });
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
   return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop,
-    pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k) }; }) };
+    pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold'); return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h }; }) };
 }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+const gifDelay = p => Math.max(2, Math.round(100 / FPS[doc.speed] * holdOf(p)));
 function gif(scale) {                                       // GIF89a, 8 colours, looping
   const w = W * scale, h = H * scale, out = [], pal = PAL[doc.paper], b16 = n => out.push(n & 255, n >> 8);
   for (const ch of 'GIF89a') out.push(ch.charCodeAt(0));
   b16(w); b16(h); out.push(0xF2, 0, 0);
   for (let i = 0; i < 8; i++) out.push(...(pal[i] || [0, 0, 0]));
   out.push(0x21, 0xFF, 11); for (const ch of 'NETSCAPE2.0') out.push(ch.charCodeAt(0)); out.push(3, 1, 0, 0, 0);
-  const delay = Math.max(2, Math.round(100 / FPS[doc.speed]));
   for (const p of doc.pages) {
-    const idx = indices(p, null, hidden);
+    const idx = indices(p, null, hidden), delay = gifDelay(p);
     out.push(0x21, 0xF9, 4, 0); b16(delay); out.push(0, 0, 0x2C); b16(0); b16(0); b16(w); b16(h); out.push(0, 3);
     const bytes = []; let acc = 0, nb = 0, bits = 4, next = 10, dict = new Map(), pre = -1;      // LZW, 3-bit symbols: clear = 8, end = 9
     const emit = c => { acc |= c << nb; nb += bits; while (nb >= 8) { bytes.push(acc & 255); acc >>= 8; nb -= 8; } };
@@ -658,6 +675,7 @@ on('prev', () => { stop(); go(cur - 1); });
 on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()); else go(cur + 1); });
 on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
+$('hold').oninput = e => { snap(); doc.pages[cur].h = +e.target.value; changed(); say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.'); };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
 on('addbefore', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p, true); say('Empty page added before this one.'); });
 on('moveearlier', () => { stop(); movePage(cur, cur - 1); });
@@ -849,6 +867,19 @@ function selftest() {
   ok('insert before can be undone', doc.pages.map(p => p.mk).join() === '0,1,2,3' && cur === 1);
   ok('thumbnails can be dragged and the page menu has reverse', thumbs.length === 4 && thumbs[0].draggable === true && $('reverse').textContent === 'Reverse all pages');
   go(0); ok('move earlier is off on the first page', $('moveearlier').disabled === true && $('movelater').disabled === false);
+  doc = { id: 'hold', name: 'Hold', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  doc.pages[0].h = 3; doc.pages[1].h = 7;
+  ok('hold defaults to one beat and copies with its page', holdOf(blankPage()) === 1 && holdOf({}) === 1 && holdOf(doc.pages[1]) === 7 && clonePage(doc.pages[1]).h === 7);
+  ok('a held page waits and the GIF waits with it', Math.abs(playWait(doc.pages[0]) - 250) < 1e-9 && Math.abs(playWait(doc.pages[1]) - 7000 / 12) < 1e-9 && gifDelay(doc.pages[0]) === 25 && gifDelay(doc.pages[1]) === 58);
+  doc.pages[0].h = 1;
+  const holdFile = fromFile(toFile());
+  ok('holds survive the file round trip', holdFile.pages[0].h === 1 && holdFile.pages[1].h === 7);
+  const oldHold = JSON.parse(toFile()); oldHold.pages[0].h = undefined;
+  ok('an old file without a hold opens with one beat', fromFile(JSON.stringify(oldHold)).pages[0].h === 1);
+  const badHold = JSON.parse(toFile()); badHold.pages[0].h = 9; let badHoldCaught = false;
+  try { fromFile(JSON.stringify(badHold)); } catch (e) { badHoldCaught = true; }
+  ok('a hold outside 1 to 8 is refused', badHoldCaught);
+  doc.pages[0].h = 1; doc.pages[1].h = 1;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
