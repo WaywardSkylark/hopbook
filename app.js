@@ -29,7 +29,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
-let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false;
+let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
@@ -370,6 +370,8 @@ function refresh() {
   $('hold').value = holdOf(doc.pages[cur]); $('holdn').textContent = holdOf(doc.pages[cur]) + ' beat' + (holdOf(doc.pages[cur]) > 1 ? 's' : '');
   const sf = soundFlags(doc.pages[cur]); EFFECTNAMES.forEach((n, i) => $('snd' + i).classList.toggle('on', sf[i]));
   $('mute').textContent = muted ? 'Sound on' : 'Mute'; $('mute').classList.toggle('on', muted);
+  $('record').textContent = recActive ? 'Stop recording' : 'Record'; $('record').classList.toggle('on', recActive);
+  $('removetrack').disabled = !doc.audio;
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
   $('moveearlier').disabled = cur === 0; $('movelater').disabled = cur === doc.pages.length - 1;
   const hasSel = selActive();
@@ -496,8 +498,46 @@ function playEffect(name) {
   o.start(t);
 }
 function playPageSounds() { for (const e of soundForPage(doc.pages[cur])) playEffect(e); }
+// The recorded track follows one pass of the book, so its time offsets come from the same holds and bounce order.
+function pageTimes() {
+  const n = doc.pages.length, order = [];
+  for (let i = 0; i < n; i++) order.push(i);
+  if (doc.pingpong && n > 1) for (let i = n - 2; i >= 0; i--) order.push(i);
+  const out = []; let t = 0;
+  for (const i of order) { out.push({ page: i, at: t }); t += playWait(doc.pages[i]); }
+  return out;
+}
+function trackOffset(page) { const e = pageTimes().find(x => x.page === page); return e ? e.at : 0; }
+function startTrack() {
+  if (!doc.audio) return;
+  if (!audioEl || audioSrc !== doc.audio) { audioEl = new Audio(doc.audio); audioSrc = doc.audio; }
+  audioEl.pause(); audioEl.currentTime = trackOffset(cur) / 1000; audioEl.loop = !!doc.loop; audioEl.muted = muted;
+  audioEl.play().catch(() => {});
+}
+function endRecording() { if (rec && rec.state !== 'inactive') rec.stop(); }
+function startRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return say('This browser cannot record from a microphone.');
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+    recStream = stream; recChunks = []; recActive = true;
+    const type = window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : {};
+    rec = new MediaRecorder(stream, type);
+    rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    rec.onstop = () => {
+      recActive = false;
+      if (recStream) recStream.getTracks().forEach(t => t.stop());
+      recStream = null;
+      const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' }), reader = new FileReader();
+      reader.onload = () => { doc.audio = String(reader.result); dirty = true; changed(); say('Track recorded. It is kept with the book and will play with the animation.'); };
+      reader.readAsDataURL(blob); rec = null; refresh();
+    };
+    rec.start();
+    if (timer) stop();
+    playOnce = true; playDir = 1; cur = 0; refresh(); playPageSounds(); schedulePlay();
+    say('Recording from the microphone; the animation plays once.');
+  }).catch(() => say('The microphone was refused or is not there. Nothing was recorded.'));
+}
 // ---- playing ----
-function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
+function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } if (audioEl) audioEl.pause(); }
 const playWait = p => 1000 / FPS[doc.speed] * holdOf(p);
 function nextStep(at, dir, last, pingpong, loop) {
   if (pingpong) {
@@ -513,27 +553,32 @@ function nextStep(at, dir, last, pingpong, loop) {
 function schedulePlay() {
   timer = setTimeout(() => {
     if (!timer) return;
-    const s = nextStep(cur, playDir, doc.pages.length - 1, doc.pingpong, doc.loop);
-    if (s.stop) return stop();
+    const s = nextStep(cur, playDir, doc.pages.length - 1, doc.pingpong, playOnce ? false : doc.loop);
+    if (s.stop) { stop(); if (recActive) endRecording(); return; }
     cur = s.cur; playDir = s.dir; refresh(); playPageSounds(); schedulePlay();
   }, playWait(doc.pages[cur]));
 }
 function play() {
   if (timer) return stop();
   if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
-  playDir = 1; refresh(); playPageSounds(); schedulePlay();
+  playOnce = false; playDir = 1; refresh(); playPageSounds(); startTrack(); schedulePlay();
 }
 function stepPage(d) { stop(); go(cur + d); }
 
 // ---- keeping the book: in the browser, as a file, as a GIF ----
 function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
-const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) });
+const toFile = () => {
+  const j = { hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) };
+  if (doc.audio) j.audio = doc.audio;
+  return JSON.stringify(j);
+};
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
   if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
-  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong,
+  if (j.audio !== undefined && (typeof j.audio !== 'string' || !j.audio.startsWith('data:audio/'))) throw new Error('bad recorded track');
+  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
     pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold');
       if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
       return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
@@ -597,7 +642,7 @@ function screen(name) {
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
 function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
-function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, pages: b.pages.map(clonePage) }; }
+function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
   const ex = examples(), pick = ex[Math.floor(Math.random() * ex.length)];
@@ -725,7 +770,9 @@ EFFECTNAMES.forEach((name, i) => on('snd' + i, () => {
   const f = soundFlags(doc.pages[cur]); f[i] = !f[i]; snap(); doc.pages[cur].s = f; changed();
   say(name + (f[i] ? ' will play when this page shows.' : ' is off on this page.'));
 }));
-on('mute', () => { muted = !muted; say(muted ? 'Sound muted.' : 'Sound on.'); refresh(); });
+on('mute', () => { muted = !muted; if (audioEl) audioEl.muted = muted; say(muted ? 'Sound muted.' : 'Sound on.'); refresh(); });
+on('record', () => { if (recActive) { endRecording(); stop(); say('Recording stopped.'); } else startRecording(); });
+on('removetrack', () => { if (!doc.audio) return say('There is no recorded track.'); if (audioEl) audioEl.pause(); doc.audio = null; changed(); say('Recorded track removed.'); });
 on('pingpong', () => { doc.pingpong = !doc.pingpong; changed(); say(doc.pingpong ? 'There and back on: play goes forward then back.' : 'There and back off: play only goes forward.'); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 $('hold').oninput = e => { snap(); doc.pages[cur].h = +e.target.value; changed(); say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.'); };
@@ -973,6 +1020,21 @@ function selftest() {
   ok('a malformed page sound field is refused', badSoundCaught);
   cur = 1; doc.pages[1].h = 5; doc.pages[1].s = [false, false, false]; undoS = []; snap(); doc.pages[1].h = 2; doc.pages[1].s = [true, false, true]; changed();
   swapHistory(undoS, redoS); ok('undo brings back a page hold and its sounds', holdOf(doc.pages[1]) === 5 && soundFlags(doc.pages[1]).every(v => !v));
+  doc = { id: 'track', name: 'Track', paper: 0, speed: 5, loop: false, pingpong: true, pages: [blankPage(), blankPage(), blankPage()] };
+  doc.pages[0].h = 1; doc.pages[1].h = 2; doc.pages[2].h = 1;
+  const pt = pageTimes();
+  ok('holds and there-and-back give the track its timing', pt.map(x => x.page).join() === '0,1,2,1,0' && Math.abs(pt[1].at - 1000 / 12) < 1e-9 && Math.abs(pt[2].at - 3000 / 12) < 1e-9 && Math.abs(pt[4].at - 6000 / 12) < 1e-9);
+  ok('the track starts from the current page at the right moment', Math.abs(trackOffset(2) - 250) < 1e-9 && trackOffset(0) === 0);
+  doc.audio = 'data:audio/webm;base64,AAAA';
+  const trackFile = fromFile(toFile());
+  ok('a recorded track survives the file round trip', trackFile.audio === doc.audio && trackFile.pingpong === true);
+  const oldTrack = JSON.parse(toFile()); delete oldTrack.audio;
+  ok('an old book without a track opens with none', !fromFile(JSON.stringify(oldTrack)).audio);
+  const badTrack = JSON.parse(toFile()); badTrack.audio = 'https://example.com/a.webm'; let badTrackCaught = false;
+  try { fromFile(JSON.stringify(badTrack)); } catch (e) { badTrackCaught = true; }
+  ok('a track that is not audio data is refused', badTrackCaught);
+  cur = 0; refresh(); $('removetrack').click();
+  ok('removing the track clears it from the book', !doc.audio && $('say').textContent === 'Recorded track removed.');
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
