@@ -12,14 +12,24 @@ install, no account.
 
 To use it offline, download the zip from the green **Code** button and open `index.html` in a browser.
 
-Your books are kept in that browser. "Save" in the Book section, or "Back up everything" in the gallery,
+**As its own window, without a browser (Linux):** run `./hopbook.py` from the downloaded folder.
+
+```sh
+# Arch / CachyOS
+sudo pacman -S python-gobject gtk4 webkitgtk-6.0
+# Debian / Ubuntu
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-webkit-6.0
+```
+
+Your books are kept in that browser (or, in the window version, on your computer). "Save" in the Book section, or "Back up everything" in the gallery,
 writes them to a file you can keep.
 
 ## Learn it
 
 - Press **Help** on the title page or in the editor: every tool and key, one line each.
 - The gallery has five examples; open a copy of one and take it apart.
-- For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL.
+- For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL;
+  `./hopbook.py --check` does the same in the window version.
 
 ## License
 
