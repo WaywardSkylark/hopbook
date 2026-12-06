@@ -131,7 +131,8 @@ body.mobile #pagemenu[open] .menu { position: fixed; right: 8px; bottom: 150px; 
 body.mobile #help, body.mobile #settings { padding: 8px; }
 /* polish: sections that belong to one tool show only with that tool; stamp buttons are pictures */
 .only { display: none; flex-direction: column; gap: 8px; }
-body[data-tool=select] .only[data-for=select], body[data-tool=stamp] .only[data-for=stamp] { display: flex; }
+body[data-tool=select] .only[data-for=select], body[data-tool=stamp] .only[data-for=stamp],
+body[data-tool=pen] .only[data-for=brush], body[data-tool=erase] .only[data-for=brush], body[data-tool=line] .only[data-for=brush], body[data-tool=box] .only[data-for=brush], body[data-tool=oval] .only[data-for=brush] { display: flex; }
 #stamps { display: grid; grid-template-columns: repeat(4, 1fr); }
 .stampbtn { padding: 4px; display: grid; place-items: center; }
 .stampbtn canvas { width: 24px; height: 24px; image-rendering: pixelated; }
@@ -155,3 +156,13 @@ body.mobile #drawerscroll .panel { width: auto; min-width: 0; max-height: none; 
 body.mobile .lrow .chip { width: 40px; }
 /* tidy: trace's fine controls appear once a picture is loaded */
 .row:has(> #tracelevel:disabled), .row:has(#tracedither:disabled) { display: none; }
+/* less at once: the right panel keeps the layer menu open and folds the rest, one section open at a time */
+.panel details { display: flex; flex-direction: column; border-top: 2px solid var(--line); padding-top: 6px; }
+.panel details[open] { gap: 6px; }
+.panel details > .row { margin-top: 6px; }
+.panel summary { cursor: pointer; font-size: 13px; color: var(--deep); padding: 4px 2px; border-radius: 8px; }
+.panel summary:hover { background: var(--cream); }
+.panel summary:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
+body.mobile .panel summary { min-height: 40px; display: flex; align-items: center; }
+.panel { align-self: flex-start; max-height: 100%; }
+body.mobile #drawerscroll .panel { align-self: stretch; }
