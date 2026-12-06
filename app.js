@@ -1155,6 +1155,8 @@ function examples() {
     E(a, x + 16, y - 12, 1.2, 1.2, 0); L(a, x + 21, y - 9, x + 22, y - 9, 1);
     if (tuck) { L(a, x - 10, y + 7, x - 20, y + 9, 3); L(a, x + 8, y + 7, x + 17, y + 4, 3); } else { L(a, x - 12, y + 9, x - 2, y + 10, 3); L(a, x + 6, y + 9, x + 14, y + 10, 3); }
   };
+  const SV = (a, x0, y0, x1, y1, kind) => { const os = size, op = pat; size = 1; pat = 0; shape(a, x0, y0, x1, y1, kind, false); size = os; pat = op; };
+  const T = (a, text, x, y, sc = 1) => drawText(a, text, x, y, sc);
   EX = [
     book('Hop along', 0, 5, [0, 2], 16, (f, b, i, t) => {
       L(b, 0, 152, 255, 152, 2); const r = rnd(7); for (let k = 0; k < 26; k++) { const gx = r() * 256, h = 3 + r() * 5; L(b, gx, 152, gx - 2, 152 - h, 1); L(b, gx, 152, gx + 2, 152 - h, 1); }
@@ -1192,7 +1194,67 @@ function examples() {
       E(b, 128 + sway, 172 - h - 4, 4, 4);
       for (const px of [40, 216]) { const w = 6 + ((i + (px > 100 ? 6 : 0)) % 12) * 1.5; L(b, px - w, 180, px + w, 180, 1); }
     }),
+    book('Sky garden', 3, 5, [2, 3], 16, (f, b, i, t) => {
+      for (let y = 0; y < 132; y += 12) L(b, 0, y, 255, y, 1, 1, (y / 12) % 2 ? 1 : 3);
+      SV(b, 202, 20, 238, 56, 'oval');
+      for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4; L(b, 220 + Math.cos(an) * 20, 38 + Math.sin(an) * 20, 220 + Math.cos(an) * 27, 38 + Math.sin(an) * 27, 2); }
+      stampAt(b, 7, (i * 18) % 300 - 20, 26, 2); stampAt(b, 7, (i * 18 + 150) % 300 - 20, 48, 1);
+      L(b, 0, 138, 255, 138, 2);
+      for (let x = 8; x < 256; x += 18) E(b, x, 143, 11, 6, 1, 1);
+      for (let x = 0; x < 256; x += 12) { L(b, x, 152, x, 163, 1, 1, 2); L(b, x, 152, x - 2, 145, 1, 1, 2); }
+      for (let k = 0; k < 5; k++) stampAt(f, 6, 24 + k * 46, 126 + (k % 2) * 8, 1);
+      if (i % 4 === 0) stampAt(f, 0, 214, 128, 1);
+      const ph = (t * 2) % 1, up = Math.sin(ph * Math.PI), x = -22 + t * 300, y = 118 - up * 42;
+      E(f, x, 148, 14 - up * 6, 3, 1, 1); rabbit(f, x, y, up > .15 ? 6 : 0, up > .15 ? 2 : 0);
+      if (i === 0) T(f, 'SKY', 86, 18, 2);
+      if (i === 1) T(f, 'GARDEN', 60, 18, 2);
+      if (i === 8) T(f, 'HOP!', 88, 44, 2);
+    }),
+    book('Pink picnic', 2, 4, [1, 3], 14, (f, b, i, t) => {
+      for (let y = 0; y < 130; y += 14) L(b, 0, y, 255, y, 1, 1, 1);
+      SV(b, 198, 18, 232, 52, 'oval');
+      stampAt(b, 7, (i * 14) % 290 - 20, 24, 2); stampAt(b, 7, 170, 50, 1);
+      L(f, 0, 136, 255, 136, 2);
+      for (let x = 2; x < 256; x += 7) { L(f, x, 140, x + 3, 146, 1, 1, 2); L(f, x, 140, x - 1, 148, 1, 1, 1); }
+      for (let y = 150; y < 184; y += 6) L(f, 24, y, 232, y, 1, 1, 1);
+      for (let x = 24; x < 232; x += 6) L(f, x, 150, x, 184, 1, 1, 1);
+      SV(f, 154, 116, 196, 150, 'box'); L(f, 160, 122, 190, 122, 2);
+      stampAt(f, 6, 66, 120, 1); stampAt(f, 5, 92, 108, 1); stampAt(f, 3, 120, 120, 1); stampAt(f, 0, 34, 116, 1);
+      const ph = (t * 2) % 1, x = 42 + Math.sin(ph * Math.PI * 2) * 24;
+      rabbit(f, x, 112, 0, 0);
+      if (i === 0) T(f, 'PICNIC', 60, 16, 2);
+      if (i === 7) T(f, 'YUM', 102, 34, 2);
+    }),
+    book('Night rain', 1, 3, [0, 3], 12, (f, b, i, t) => {
+      SV(b, 188, 26, 224, 62, 'oval');
+      for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4; L(b, 206 + Math.cos(an) * 22, 44 + Math.sin(an) * 22, 206 + Math.cos(an) * 27, 44 + Math.sin(an) * 27, 1); }
+      stampAt(b, 7, 30 + (i * 11) % 100, 28, 2);
+      const r = rnd(17); for (let k = 0; k < 34; k++) { const x = r() * 256, y = (r() * 110 + i * 9) % 110; L(f, x, y, x - 3, y + 9, 1); }
+      SV(f, 66, 92, 154, 116, 'oval'); L(f, 110, 116, 110, 154, 3);
+      for (let x = 0; x < 256; x += 10) L(f, x, 154, x + 4, 158, 1, 1, 2);
+      E(f, 110, 174, 42, 8, 1, 1); rabbit(f, 110, 142, 0, 0);
+      if (i === 0) T(f, 'PLIP', 92, 16, 2);
+      if (i === 6) T(f, 'PLOP', 92, 34, 2);
+    }),
+    book('Carrot chase', 0, 5, [2, 1], 16, (f, b, i, t) => {
+      L(b, 0, 148, 255, 148, 2);
+      for (let x = 0; x < 256; x += 14) { L(b, x, 152, x, 164, 1, 1, 2); L(b, x, 152, x - 2, 145, 1, 1, 2); }
+      SV(b, 26, 34, 62, 70, 'box'); SV(b, 190, 26, 226, 62, 'box');
+      const ph = (t * 2) % 1, up = Math.sin(ph * Math.PI), x = -26 + t * 308, y = 132 - up * 30;
+      const crop = (x + 80) % 300 - 20;
+      stampAt(f, 0, crop, 130, 1);
+      stampAt(f, 4, 220 - (i * 7) % 60, 32, 1);
+      E(f, x, 154, 16 - up * 6, 3, 1, 1); rabbit(f, x, y, up > .2 ? 7 : 0, up > .2 ? 2 : 0);
+      stampAt(f, 1, 30 + (i * 13) % 70, 166, 1);
+      if (i === 0) T(f, 'CATCH', 70, 22, 2);
+      if (i === 9) T(f, 'GO!', 100, 46, 2);
+    }),
   ];
+  const sky = EX[5], picnic = EX[6], rain = EX[7], chase = EX[8];
+  sky.pingpong = true; sky.pages[0].h = 4; sky.pages[1].h = 2; sky.pages[0].s = [false, false, true]; sky.pages[4].s = [true, false, false]; sky.pages[9].s = [false, true, false];
+  picnic.pages[0].h = 3; picnic.pages[2].h = 2; picnic.pages[0].s = [false, true, false]; picnic.pages[7].s = [true, false, false];
+  rain.pages[0].h = 2; rain.pages[6].h = 3; rain.pages[0].s = [false, true, false]; rain.pages[3].s = [false, false, true];
+  chase.pingpong = true; chase.pages[0].h = 2; chase.pages[5].h = 2; chase.pages[9].h = 3; chase.pages[0].s = [true, false, false]; chase.pages[9].s = [false, false, true];
   size = keepSize; pat = keepPat; return EX;
 }
 
@@ -1361,8 +1423,11 @@ function selftest() {
   doc = { id: 't', name: 'Test', paper: 0, speed: 5, loop: true, pages: [0, 1, 2].map(i => { const p = blankPage(); p.l[0] = shifted(a, i * 40, i * 20); size = 8; pat = 1; line(p.l[1], 0, 180, 255, 180 - i * 30, 1); p.c = [i, (i + 1) % 3]; return p; }) };
   const back = fromFile(toFile()); ok('file round trip keeps the name, 3 pages and their inks', back.name === 'Test' && back.id !== 't' && back.pages.length === 3 && back.pages[2].c[0] === 2 && back.pages[1].l[0].every((v, i) => v === doc.pages[1].l[0][i]));
   let bad = false; try { fromFile('{"hopbook":1,"w":256,"h":192,"pages":[{"l":["AA","AA"],"c":[0,1]}]}'); } catch (e) { bad = true; } ok('a damaged file is refused', bad);
-  const ex = examples(), ink = pg => pg.l[0].some(v => v) || pg.l[1].some(v => v);
-  ok('five examples, each 12 pages or more with something on every page', ex.length === 5 && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
+  const ex = examples(), ink = pg => pg.l[0].some(v => v) || pg.l[1].some(v => v), both = pg => pg.l[0].some(v => v) && pg.l[1].some(v => v);
+  const oldIds = ex.slice(0, 5).map(b => b.id).join();
+  ok('nine examples: the five old ones are unchanged', ex.length === 9 && oldIds === 'ex-Hop along,ex-Bounce,ex-Carrot day,ex-Night watch,ex-Rainy day' && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
+  const newer = ex.slice(5);
+  ok('the four new examples show holds, sounds, bouncing, four inks and new paper', newer.every(b => b.pages.length >= 12) && newer.some(b => b.pingpong) && newer.some(b => b.pages.some(p => p.h > 1)) && newer.some(b => b.pages.some(p => p.s.some(Boolean))) && newer.some(b => b.pages.some(p => p.c[0] !== p.c[1] && both(p))) && newer.some(b => b.pages.some(p => p.c.includes(3))) && newer.some(b => b.paper >= 2) && new Set(newer.map(b => b.id)).size === 4);
   ok('making the examples leaves the brush alone', size === 8 && pat === 1);
   const c = copyOf(ex[0], 'Mine'); c.pages[0].l[0].fill(1); ok('a copy of an example does not change the example', c.id !== ex[0].id && !ex[0].pages[0].l[0].every(v => v));
   size = 1; pat = 0;
