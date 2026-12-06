@@ -17,6 +17,9 @@ const STAMPS = [
   { name: 'Cloud', rows: ['........', '...##...', '..####..', '.######.', '########', '########', '.######.', '........'] },
 ];
 const STAMPW = 8, STAMPSCALES = [1, 2, 3], STAMPSIZES = ['Small', 'Medium', 'Large'];
+// a 5 x 7 one-bit font: capitals, lower case, digits and common punctuation
+const FONT = { "A": [ "01110", "10001", "10001", "11111", "10001", "10001", "10001" ], "B": [ "11110", "10001", "10001", "11110", "10001", "10001", "11110" ], "C": [ "01111", "10000", "10000", "10000", "10000", "10000", "01111" ], "D": [ "11110", "10001", "10001", "10001", "10001", "10001", "11110" ], "E": [ "11111", "10000", "10000", "11110", "10000", "10000", "11111" ], "F": [ "11111", "10000", "10000", "11110", "10000", "10000", "10000" ], "G": [ "01111", "10000", "10000", "10111", "10001", "10001", "01110" ], "H": [ "10001", "10001", "10001", "11111", "10001", "10001", "10001" ], "I": [ "11111", "00100", "00100", "00100", "00100", "00100", "11111" ], "J": [ "00111", "00010", "00010", "00010", "10010", "10010", "01100" ], "K": [ "10001", "10010", "10100", "11000", "10100", "10010", "10001" ], "L": [ "10000", "10000", "10000", "10000", "10000", "10000", "11111" ], "M": [ "10001", "11011", "10101", "10101", "10001", "10001", "10001" ], "N": [ "10001", "11001", "10101", "10011", "10001", "10001", "10001" ], "O": [ "01110", "10001", "10001", "10001", "10001", "10001", "01110" ], "P": [ "11110", "10001", "10001", "11110", "10000", "10000", "10000" ], "Q": [ "01110", "10001", "10001", "10001", "10101", "10010", "01101" ], "R": [ "11110", "10001", "10001", "11110", "10100", "10010", "10001" ], "S": [ "01111", "10000", "10000", "01110", "00001", "00001", "11110" ], "T": [ "11111", "00100", "00100", "00100", "00100", "00100", "00100" ], "U": [ "10001", "10001", "10001", "10001", "10001", "10001", "01110" ], "V": [ "10001", "10001", "10001", "10001", "10001", "01010", "00100" ], "W": [ "10001", "10001", "10001", "10101", "10101", "11011", "10001" ], "X": [ "10001", "10001", "01010", "00100", "01010", "10001", "10001" ], "Y": [ "10001", "10001", "01010", "00100", "00100", "00100", "00100" ], "Z": [ "11111", "00001", "00010", "00100", "01000", "10000", "11111" ], "a": [ "00000", "00000", "01110", "00001", "01111", "10001", "01111" ], "b": [ "10000", "10000", "11110", "10001", "10001", "10001", "11110" ], "c": [ "00000", "00000", "01111", "10000", "10000", "10000", "01111" ], "d": [ "00001", "00001", "01111", "10001", "10001", "10001", "01111" ], "e": [ "00000", "00000", "01110", "10001", "11111", "10000", "01111" ], "f": [ "00110", "01000", "11110", "01000", "01000", "01000", "01000" ], "g": [ "00000", "00000", "01111", "10001", "01111", "00001", "11110" ], "h": [ "10000", "10000", "11110", "10001", "10001", "10001", "10001" ], "i": [ "00100", "00000", "00100", "00100", "00100", "00100", "00100" ], "j": [ "00010", "00000", "00010", "00010", "00010", "10010", "01100" ], "k": [ "10000", "10000", "10010", "10100", "11000", "10100", "10010" ], "l": [ "01100", "00100", "00100", "00100", "00100", "00100", "00110" ], "m": [ "00000", "00000", "11010", "10101", "10101", "10001", "10001" ], "n": [ "00000", "00000", "11110", "10001", "10001", "10001", "10001" ], "o": [ "00000", "00000", "01110", "10001", "10001", "10001", "01110" ], "p": [ "00000", "00000", "11110", "10001", "11110", "10000", "10000" ], "q": [ "00000", "00000", "01111", "10001", "01111", "00001", "00001" ], "r": [ "00000", "00000", "10110", "11000", "10000", "10000", "10000" ], "s": [ "00000", "00000", "01111", "10000", "01110", "00001", "11110" ], "t": [ "01000", "01000", "11110", "01000", "01000", "01001", "00110" ], "u": [ "00000", "00000", "10001", "10001", "10001", "10011", "01101" ], "v": [ "00000", "00000", "10001", "10001", "10001", "01010", "00100" ], "w": [ "00000", "00000", "10001", "10001", "10101", "10101", "01010" ], "x": [ "00000", "00000", "10001", "01010", "00100", "01010", "10001" ], "y": [ "00000", "00000", "10001", "10001", "01111", "00001", "11110" ], "z": [ "00000", "00000", "11111", "00010", "00100", "01000", "11111" ], "0": [ "01110", "10011", "10101", "10101", "11001", "10001", "01110" ], "1": [ "00100", "01100", "00100", "00100", "00100", "00100", "01110" ], "2": [ "01110", "10001", "00001", "00010", "00100", "01000", "11111" ], "3": [ "11110", "00001", "00001", "01110", "00001", "00001", "11110" ], "4": [ "00010", "00110", "01010", "10010", "11111", "00010", "00010" ], "5": [ "11111", "10000", "11110", "00001", "00001", "10001", "01110" ], "6": [ "01110", "10000", "10000", "11110", "10001", "10001", "01110" ], "7": [ "11111", "00001", "00010", "00100", "01000", "01000", "01000" ], "8": [ "01110", "10001", "10001", "01110", "10001", "10001", "01110" ], "9": [ "01110", "10001", "10001", "01111", "00001", "00001", "01110" ], " ": [ "00000", "00000", "00000", "00000", "00000", "00000", "00000" ], ".": [ "00000", "00000", "00000", "00000", "00000", "00000", "00100" ], ",": [ "00000", "00000", "00000", "00000", "00000", "00100", "01000" ], "!": [ "00100", "00100", "00100", "00100", "00100", "00000", "00100" ], "?": [ "01110", "10001", "00001", "00010", "00100", "00000", "00100" ], ":": [ "00000", "00100", "00000", "00000", "00100", "00000", "00000" ], ";": [ "00000", "00100", "00000", "00000", "00100", "01000", "00000" ], "'": [ "00100", "00100", "00000", "00000", "00000", "00000", "00000" ], "\"": [ "01010", "01010", "00000", "00000", "00000", "00000", "00000" ], "-": [ "00000", "00000", "00000", "11111", "00000", "00000", "00000" ], "+": [ "00000", "00100", "00100", "11111", "00100", "00100", "00000" ], "/": [ "00001", "00010", "00010", "00100", "01000", "01000", "10000" ], "(": [ "00010", "00100", "01000", "01000", "01000", "00100", "00010" ], ")": [ "01000", "00100", "00010", "00010", "00010", "00100", "01000" ], "=": [ "00000", "11111", "00000", "11111", "00000", "00000", "00000" ], "_": [ "00000", "00000", "00000", "00000", "00000", "00000", "11111" ] };
+const FONTW = 5, FONTH = 7, FONTHGAP = 1;
 const EFFECTS = ['boing', 'thump', 'squeak'], EFFECTNAMES = ['Boing', 'Thump', 'Squeak'];
 const $ = id => document.getElementById(id);
 const holdOf = p => Number.isInteger(p.h) && p.h >= 1 && p.h <= 8 ? p.h : 1;
@@ -28,7 +31,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pingpong: false, pages: [blankPage()] });
 let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
-let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
+let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0, textValue = '', textScale = 0;
 let helpBack = 'splash', walkStep = 0, walkDone = false;
 let traceGray = null, tracePage = -1, traceLevel = 128, traceDither = false, traceSnap = false;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
@@ -135,6 +138,18 @@ function stampAt(a, no, x, y, sc) {
   return n;
 }
 const placeStamp = (a, x, y) => stampAt(a, stampNo, x, y, STAMPSCALES[stampScale]);
+// ---- text: one line of built-in 5 x 7 pixels ----
+function textPixels(text, x, y, scale, fn) {
+  let cx = x;
+  for (const ch of text) {
+    const glyph = FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'];
+    for (let row = 0; row < FONTH; row++) for (let col = 0; col < FONTW; col++) if (glyph[row][col] === '1') fn(cx + col * scale, y + row * scale, scale);
+    cx += (FONTW + FONTHGAP) * scale;
+  }
+}
+const textWidth = (text, scale) => Math.max(0, text.length * (FONTW + FONTHGAP) - FONTHGAP) * scale;
+function drawText(a, text, x, y, scale) { textPixels(text, x, y, scale, (px, py, s) => { for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) { const qx = px + dx, qy = py + dy; if (qx >= 0 && qy >= 0 && qx < W && qy < H) a[qy * W + qx] = 1; } }); }
+function placeText(a, x, y) { if (!textValue) return false; snap(); drawText(a, textValue, x, y, textScale + 1); changed(); return true; }
 // ---- trace: turn a local image file into one-bit ink ----
 function fitRect(iw, ih) {
   const k = Math.min(W / iw, H / ih), w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
@@ -301,11 +316,19 @@ function drawOverlay() {
     ctx.lineDashOffset = 4; ctx.strokeStyle = '#e0486e'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
     ctx.restore();
   }
-  if (tool !== 'stamp' || !hover) return;
-  const sc = STAMPSCALES[stampScale], half = Math.floor(STAMPW * sc / 2), c = PAL[doc.paper][doc.pages[cur].c[layer] + 1];
-  ctx.save(); ctx.globalAlpha = .45; ctx.fillStyle = `rgb(${c})`;
-  for (let j = 0; j < STAMPW; j++) for (let i = 0; i < STAMPW; i++) if (STAMPS[stampNo].rows[j][i] === '#') ctx.fillRect(hover.x - half + i * sc, hover.y - half + j * sc, sc, sc);
-  ctx.restore();
+  if (!hover) return;
+  const c = PAL[doc.paper][doc.pages[cur].c[layer] + 1];
+  if (tool === 'stamp') {
+    const sc = STAMPSCALES[stampScale], half = Math.floor(STAMPW * sc / 2);
+    ctx.save(); ctx.globalAlpha = .45; ctx.fillStyle = `rgb(${c})`;
+    for (let j = 0; j < STAMPW; j++) for (let i = 0; i < STAMPW; i++) if (STAMPS[stampNo].rows[j][i] === '#') ctx.fillRect(hover.x - half + i * sc, hover.y - half + j * sc, sc, sc);
+    ctx.restore();
+  } else if (tool === 'text' && textValue) {
+    const sc = textScale + 1;
+    ctx.save(); ctx.globalAlpha = .45; ctx.fillStyle = `rgb(${c})`;
+    textPixels(textValue, hover.x, hover.y, sc, (px, py, s) => ctx.fillRect(px, py, s, s));
+    ctx.restore();
+  }
 }
 
 // ---- pages, undo ----
@@ -523,6 +546,7 @@ function refresh() {
   [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
+  [...$('textsizes').children].forEach((b, i) => b.classList.toggle('on', i === textScale));
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong); $('dark').classList.toggle('on', !!doc.paper);
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
@@ -728,6 +752,11 @@ cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
   if (tool === 'select') { beginSelect(x, y); return; }
+  if (tool === 'text') {
+    if (!textValue) { const t = prompt('Text to place', 'Hello'); if (!t) return; textValue = t.replace(/[\r\n]+/g, ' '); }
+    if (x >= 0 && y >= 0 && x < W && y < H) placeText(a, x, y);
+    return;
+  }
   if (tool === 'stamp') { if (x < 0 || y < 0 || x >= W || y >= H) return; snap(); placeStamp(a, x, y); changed(); return; }
   if (tool === 'fill') { snap(); if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
   const base = a.slice(), redo = redoS.slice();
@@ -752,7 +781,7 @@ cv.addEventListener('pointermove', e => {
   if (panning) { panX = panning.px + e.clientX - panning.x; panY = panning.py + e.clientY - panning.y; applyZoom(); return; }
   const [x, y] = at(e);
   if (tool === 'select') { if (selecting) moveSelect(x, y); return; }
-  if (tool === 'stamp') { hover = { x, y }; draw(); return; }
+  if (tool === 'stamp' || tool === 'text') { hover = { x, y }; draw(); return; }
   if (!stroke) return;
   const p = doc.pages[cur];
   if (stroke.shape) { p.l[layer].set(stroke.src); shape(p.l[layer], stroke.x0, stroke.y0, x, y, stroke.shape, e.shiftKey); }
@@ -1188,11 +1217,23 @@ STAMPSCALES.forEach((sc, i) => {
   b.onclick = () => { stampScale = i; say('Stamp size: ' + STAMPSIZES[i].toLowerCase() + '.'); refresh(); };
   $('stampsizes').appendChild(b);
 });
+STAMPSCALES.forEach((sc, i) => {
+  const b = document.createElement('button'); b.textContent = STAMPSIZES[i]; b.title = 'Text size: ' + STAMPSIZES[i].toLowerCase();
+  b.onclick = () => { textScale = i; say('Text size: ' + STAMPSIZES[i].toLowerCase() + '.'); refresh(); };
+  $('textsizes').appendChild(b);
+});
 const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.',
   line: 'Line: drag from one end to the other. Hold Shift for 45 degree steps.', box: 'Box: drag from one corner to the opposite one. Hold Shift for a square.', oval: 'Oval: drag inside its box. Hold Shift for a circle.',
   select: 'Select: drag a box round part of this layer. Drag inside it to move; Ctrl+C, X and V copy, cut and paste; Esc drops it.',
-  stamp: 'Stamp: pick a picture below, then click the page. The preview follows your pointer.' };
+  stamp: 'Stamp: pick a picture below, then click the page. The preview follows your pointer.',
+  text: 'Text: type a line, choose a size, then click where it should start. The preview follows your pointer.' };
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
+const textTool = document.querySelector('[data-tool=text]');
+textTool.onclick = () => {
+  const t = prompt('Text to place', textValue || 'Hello');
+  if (t === null) return;
+  textValue = t.replace(/[\r\n]+/g, ' '); tool = 'text'; say(TIPS.text); refresh();
+};
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
@@ -1652,6 +1693,17 @@ function selftest() {
   ok('undoing an add after a later edit restores that page too', doc.pages.length === 2 && doc.pages[0].l[0][1] === 0);
   doc = { id: 'l', name: 'Limit', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; undoS = []; for (let i = 0; i < 70; i++) snap();
   ok('undo keeps at most 60 steps', undoS.length === 60);
+  const glyphsOk = Object.values(FONT).every(rows => rows.length === 7 && rows.every(r => r.length === 5 && /^[01]+$/.test(r)));
+  ok('the built-in font has 5 x 7 capitals, lower case, digits and punctuation', glyphsOk && FONT.A.join() !== FONT.a.join() && !!FONT['0'] && !!FONT['?'] && textWidth('Hi', 1) === 11 && textWidth('Hi', 3) === 33);
+  doc = { id: 'text', name: 'Text', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
+  cur = 0; layer = 0; undoS = []; redoS = []; textValue = 'Hi!'; textScale = 0;
+  const textPage = doc.pages[0].l[0], oneText = (placeText(textPage, 10, 10), textPage.reduce((q, v) => q + v, 0));
+  const textOnce = textPage.slice(); textValue = 'Hi!'; textScale = 1; const threeTextPage = blankPage().l[0]; drawText(threeTextPage, 'Hi!', 10, 10, 2);
+  const threeText = threeTextPage.reduce((q, v) => q + v, 0);
+  ok('Text draws a line of pixels in three sizes and undoes as one step', oneText > 0 && threeText === oneText * 4 && undoS.length === 1);
+  swapHistory(undoS, redoS); ok('placing text can be undone', textPage.reduce((q, v) => q + v, 0) === 0 && textOnce.some(v => v));
+  ok('the Text tool is present with three sizes', !!document.querySelector('[data-tool=text]') && document.querySelectorAll('#textsizes button').length === 3);
+  textValue = ''; textScale = 0;
   doc = keepDoc; cur = keepCur; undoS = []; redoS = [];
   const hadBridge = 'Hopbook' in window, keptBridge = window.Hopbook, sent = [];
   window.Hopbook = { save: (...args) => sent.push(args) };

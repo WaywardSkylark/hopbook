@@ -149,7 +149,7 @@ body.mobile #pagemenu[open] .menu { position: fixed; right: 8px; bottom: 150px; 
 body.mobile #help, body.mobile #settings { padding: 8px; }
 /* polish: sections that belong to one tool show only with that tool; stamp buttons are pictures */
 .only { display: none; flex-direction: column; gap: 8px; }
-body[data-tool=select] .only[data-for=select], body[data-tool=stamp] .only[data-for=stamp],
+body[data-tool=select] .only[data-for=select], body[data-tool=stamp] .only[data-for=stamp], body[data-tool=text] .only[data-for=text],
 body[data-tool=pen] .only[data-for=brush], body[data-tool=erase] .only[data-for=brush], body[data-tool=line] .only[data-for=brush], body[data-tool=box] .only[data-for=brush], body[data-tool=oval] .only[data-for=brush] { display: flex; }
 #stamps { display: grid; grid-template-columns: repeat(4, 1fr); }
 .stampbtn { padding: 4px; display: grid; place-items: center; }
