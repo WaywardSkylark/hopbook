@@ -26,7 +26,7 @@ const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pingpong: false, pages: [blankPage()] });
-let doc = newBook(), dirty = false;
+let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
@@ -327,7 +327,7 @@ function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoun
 function say(t) { $('say').textContent = t; }
 
 // ---- screen ----
-let thumbs = [], dragPage = null;
+let thumbs = [], dragPage = null, gallerySort = 'newest', galleryQuery = '';
 function thumb(i) {
   const c = thumbs[i]; if (!c) return;
   paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden));
@@ -363,7 +363,7 @@ function refresh() {
   [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
-  [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
+  [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); b.disabled = readOnly; const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong); $('dark').classList.toggle('on', !!doc.paper);
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
@@ -372,15 +372,17 @@ function refresh() {
   const sf = soundFlags(doc.pages[cur]); EFFECTNAMES.forEach((n, i) => $('snd' + i).classList.toggle('on', sf[i]));
   $('mute').textContent = muted ? 'Sound on' : 'Mute'; $('mute').classList.toggle('on', muted);
   $('record').textContent = recActive ? 'Stop recording' : 'Record'; $('record').classList.toggle('on', recActive);
-  $('removetrack').disabled = !doc.audio;
-  $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
-  $('moveearlier').disabled = cur === 0; $('movelater').disabled = cur === doc.pages.length - 1;
+  $('removetrack').disabled = readOnly || !doc.audio;
+  $('undo').disabled = readOnly || !undoS.length; $('redo').disabled = readOnly || !redoS.length; $('del').disabled = readOnly || doc.pages.length < 2;
+  $('moveearlier').disabled = readOnly || cur === 0; $('movelater').disabled = readOnly || cur === doc.pages.length - 1;
   const hasSel = selActive();
-  ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = !hasSel; });
-  $('sel-paste').disabled = !clip;
+  ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = readOnly || !hasSel; });
+  $('sel-paste').disabled = readOnly || !clip;
+  ['clear', 'dark', 'add', 'addbefore', 'dup', 'reverse', 'loop', 'pingpong', 'hold', 'snd0', 'snd1', 'snd2', 'record', 'swap', 'lnext', 'title'].forEach(id => { $(id).disabled = readOnly; });
+  $('snd0').disabled = readOnly; $('snd1').disabled = readOnly; $('snd2').disabled = readOnly;
   $('zoom').textContent = 'Zoom ' + zoom + 'x'; $('zoom').classList.toggle('on', zoom > 1);
   $('hide0').textContent = (hidden[0] ? 'Show' : 'Hide') + ' front'; $('hide1').textContent = (hidden[1] ? 'Show' : 'Hide') + ' back';
-  $('hide0').classList.toggle('on', hidden[0]); $('hide1').classList.toggle('on', hidden[1]); $('merge').disabled = layer === 1;
+  $('hide0').classList.toggle('on', hidden[0]); $('hide1').classList.toggle('on', hidden[1]); $('merge').disabled = readOnly || layer === 1;
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
@@ -429,6 +431,7 @@ cv.addEventListener('pointerdown', e => {
   }
   if (e.button > 0) return;
   stop();
+  if (readOnly) { say('This book is locked. Unlock it in the gallery to draw.'); return; }
   if (!needShown(layer)) return;
   cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
@@ -694,7 +697,11 @@ function screen(name) {
   if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
-function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
+function openBook(b) {
+  saveNow(); doc = b; readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id;
+  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; screen('editor');
+  say(readOnly ? 'This book is locked: you can look, play and export it, but not change it.' : 'Draw a little on each page, then press Play and watch it hop.');
+}
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
@@ -703,23 +710,37 @@ function buildSplash() {
   $('s-cont').hidden = true;
   store.all(list => { const b = list.find(x => x.id === lastId); if (b) { $('s-cont').hidden = false; $('s-cont').textContent = 'Carry on with "' + b.name + '"'; $('s-cont').onclick = () => openBook(b); } });
 }
+function galleryList(list, query, sort) {
+  const q = query.trim().toLowerCase(), shown = list.filter(b => !q || b.name.toLowerCase().includes(q));
+  shown.sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => (b.modified || 0) - (a.modified || 0));
+  return shown;
+}
 function card(b, mine) {
   const d = document.createElement('div'), c = document.createElement('canvas'), n = document.createElement('div'), m = document.createElement('small'), r = document.createElement('div');
-  const btn = (t, f, tip) => { const x = document.createElement('button'); x.textContent = t; x.title = tip; x.onclick = f; r.appendChild(x); };
+  const btn = (t, f, tip, off) => { const x = document.createElement('button'); x.textContent = t; x.title = tip; x.onclick = f; x.disabled = !!off; r.appendChild(x); };
   d.className = 'card'; c.width = W; c.height = H; n.className = 'name'; n.textContent = b.name; r.className = 'row';
-  m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + FPS[b.speed] + ' a second';
+  m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + FPS[b.speed] + ' a second' + (b.locked ? ' · locked' : '');
   const open = () => mine ? openBook(b) : (keep(copyOf(b, b.name)), openBook(doc));
-  c.title = mine ? 'Open' : 'Open a copy'; c.onclick = open;
+  c.title = mine ? (b.locked ? 'Open (locked)' : 'Open') : 'Open a copy'; c.onclick = open;
   if (mine) {
-    btn('Open', open, 'Draw in this book');
-    btn('Rename', () => { const t = prompt('Name for this book', b.name); if (t && t.trim()) { b.name = t.trim().slice(0, 60); store.put(b); buildGallery(); } }, 'Change its name');
-    btn('Delete', () => { if (confirm('Delete "' + b.name + '"? This cannot be undone.')) { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); } }, 'Remove it for good');
+    btn('Open', open, 'Open this book');
+    btn('Duplicate', () => { const c2 = copyOf(b, (b.name + ' copy').slice(0, 60)); store.put(c2); buildGallery(); }, 'Make a copy of this book');
+    btn('Rename', () => { if (b.locked) return; const t = prompt('Name for this book', b.name); if (t && t.trim()) { b.name = t.trim().slice(0, 60); store.put(b); buildGallery(); } }, b.locked ? 'Unlock the book to rename it' : 'Change its name', b.locked);
+    btn(b.locked ? 'Unlock' : 'Lock', () => { b.locked = !b.locked; store.put(b); buildGallery(); }, b.locked ? 'Let this book be changed again' : 'Make this book read-only until unlocked');
+    btn('Delete', () => { if (b.locked) { alert('Unlock "' + b.name + '" before deleting it.'); return; } if (confirm('Delete "' + b.name + '"? This cannot be undone.')) { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); } }, b.locked ? 'Unlock the book to delete it' : 'Remove it for good', b.locked);
   } else btn('Open a copy', open, 'Makes your own copy to play with; the example stays as it is');
   d.append(c, n, m, r); showOn(c, b); return d;
 }
 function buildGallery() {
-  shows = []; $('g-ex').replaceChildren(...examples().map(b => card(b, false)));
-  store.all(list => { list.sort((a, b) => (b.modified || 0) - (a.modified || 0)); $('g-none').hidden = list.length > 0; $('g-mine').replaceChildren(...list.map(b => card(b, true))); });
+  shows = []; $('g-sort').value = gallerySort;
+  const ex = galleryList(examples(), galleryQuery, 'name');
+  $('g-ex').replaceChildren(...ex.map(b => card(b, false)));
+  store.all(list => {
+    const shown = galleryList(list, galleryQuery, gallerySort);
+    $('g-none').textContent = galleryQuery ? 'No books match that search.' : 'Nothing here yet. Start a new book, or open a copy of an example below.';
+    $('g-none').hidden = shown.length > 0;
+    $('g-mine').replaceChildren(...shown.map(b => card(b, true)));
+  });
 }
 
 // ---- the five examples, drawn by code ----
@@ -817,7 +838,7 @@ on('ghostafter', () => { ghostAhead = !ghostAhead; if (ghostAhead) onion = true;
 on('dark', () => { doc.paper ^= 1; changed(true); });
 on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
 on('prev', () => { stop(); go(cur - 1); });
-on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()); else go(cur + 1); });
+on('next', () => { stop(); if (cur === doc.pages.length - 1) { if (!readOnly) addPage(blankPage()); } else go(cur + 1); });
 on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); say(doc.loop ? 'Loop on: play goes round again.' : 'Loop off: play stops at the end.'); });
 EFFECTNAMES.forEach((name, i) => on('snd' + i, () => {
   const f = soundFlags(doc.pages[cur]); f[i] = !f[i]; snap(); doc.pages[cur].s = f; changed();
@@ -843,6 +864,8 @@ on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
 on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
 on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
+$('g-search').oninput = e => { galleryQuery = e.target.value; buildGallery(); };
+$('g-sort').onchange = e => { gallerySort = e.target.value; buildGallery(); };
 on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
 on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
 const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
@@ -854,6 +877,7 @@ $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text(
 addEventListener('keydown', e => {
   if (document.body.dataset.screen !== 'editor' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+  if (readOnly && (c || k === 'n' || k === 'd' || k === 'delete' || k === 'backspace')) { say('This book is locked. Unlock it in the gallery to change it.'); e.preventDefault(); return; }
   if (k === ' ' && zoom > 1 && !c) { spaceDown = true; cv.classList.add('panready'); e.preventDefault(); return; }
   const map = { arrowleft: 'prev', arrowright: 'next', home: 'first', end: 'last', ' ': 'play', n: 'add', d: 'dup', o: 'onion' };
   if (c && k === 'z') $(e.shiftKey ? 'redo' : 'undo').click(); else if (c && k === 'y') $('redo').click();
@@ -1107,6 +1131,17 @@ function selftest() {
   saveRecordedTrack(otherBook, 'data:audio/webm;base64,AAAA');
   ok('a track that finishes after a book change goes to its own book', otherBook.audio === 'data:audio/webm;base64,AAAA' && !doc.audio && fileName(otherBook) === 'Other book');
   ok('a recorded track over 12 MB is refused', trackTooBig({ length: MAXTRACK + 1 }) && !trackTooBig({ length: MAXTRACK }) && MAXTRACK === 12 * 1024 * 1024);
+  const gl = [{ name: 'Bob', modified: 3 }, { name: 'Ann', modified: 1 }, { name: 'Cid', modified: 2 }];
+  ok('gallery search filters and newest or name sorts', galleryList(gl, '', 'newest').map(b => b.name).join() === 'Bob,Cid,Ann' && galleryList(gl, '', 'name').map(b => b.name).join() === 'Ann,Bob,Cid' && galleryList(gl, 'o', 'newest').map(b => b.name).join() === 'Bob');
+  ok('the gallery has a search box and a sort choice', !!$('g-search') && !!$('g-sort'));
+  const lockedBook = { id: 'lock1', name: 'Locked', paper: 0, speed: 5, loop: true, pages: [blankPage()], locked: true };
+  openBook(lockedBook);
+  ok('a locked book opens read-only', readOnly && $('clear').disabled && $('title').disabled && $('add').disabled && $('undo').disabled);
+  lockedBook.locked = false; openBook(lockedBook);
+  ok('unlocking lets it be changed again', !readOnly && !$('clear').disabled && !$('add').disabled);
+  const unlockedCopy = copyOf(lockedBook, 'Locked copy');
+  ok('a duplicate of a book is a new unlocked book', unlockedCopy.id !== lockedBook.id && !unlockedCopy.locked && unlockedCopy.name === 'Locked copy');
+  readOnly = false;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
