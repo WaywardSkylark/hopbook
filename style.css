@@ -35,6 +35,7 @@ button:disabled { opacity: .45; cursor: default; }
 .pat { height: 30px; padding: 0; background-color: var(--cream); }
 footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
 #bar { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.barrow { display: contents; }
 #count { min-width: 92px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
 #speed { width: 130px; accent-color: var(--meadow); }
 #hold { width: 104px; accent-color: var(--meadow); }
@@ -113,10 +114,19 @@ body.mobile header > button { margin-bottom: 0; font-size: 12px; padding: 6px 8p
 body.mobile #drawertoggle { display: inline-block; }
 body.mobile main { padding: 0 4px; gap: 0; }
 body.mobile footer { padding: 4px 4px 6px; gap: 4px; }
-body.mobile #bar { flex-wrap: nowrap; overflow-x: auto; padding: 6px; }
-body.mobile #bar button, body.mobile #bar select { flex: none; min-height: 44px; min-width: 44px; padding: 6px 10px; }
-body.mobile #bar summary { min-height: 44px; display: flex; align-items: center; padding: 6px 10px; }
-body.mobile #speed { width: 100px; }
+body.mobile #bar { flex-wrap: wrap; overflow: visible; padding: 6px; gap: 4px; align-content: flex-start; }
+body.mobile .barrow { display: flex; flex-wrap: wrap; width: 100%; gap: 4px; align-items: center; }
+body.mobile .barrow .spacer { display: none; }
+body.mobile #bar button, body.mobile #bar select { min-height: 44px; min-width: 38px; padding: 4px 6px; }
+body.mobile #barpage button { flex: 0 0 auto; min-width: 38px; }
+body.mobile #barpage #play { flex: 1 1 auto; }
+body.mobile #count { min-width: 52px; font-size: 16px; }
+body.mobile #bar label { font-size: 12px; }
+body.mobile #speed { width: 82px; }
+body.mobile #hold { width: 70px; }
+body.mobile #fps, body.mobile #holdn { font-size: 12px; }
+body.mobile #barmode button, body.mobile #barpages button { flex: 1 1 0; min-width: 0; }
+body.mobile #bar summary { min-height: 44px; display: flex; align-items: center; padding: 6px 8px; }
 body.mobile #strip { height: 64px; }
 body.mobile button, body.mobile select, body.mobile .dot, body.mobile .pat { min-height: 40px; }
 body.mobile .dot, body.mobile .pat { min-width: 40px; width: 40px; height: 40px; }

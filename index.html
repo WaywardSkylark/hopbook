@@ -175,19 +175,26 @@
 </div>
 <footer>
   <div id="bar">
-    <button id="first" title="First page (Home)">|&lt;</button><button id="prev" title="Page before (Left)">&lt;</button>
-    <div id="count">1 / 1</div>
-    <button id="next" title="Next page; makes one at the end (Right)">&gt;</button><button id="last" title="Last page (End)">&gt;|</button>
-    <button id="play" class="big" title="Play or stop (Space)">Play</button>
-    <label for="speed">Speed</label><input id="speed" type="range" min="0" max="7" step="1"><span id="fps"></span>
-    <label for="hold">Hold</label><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span>
-    <button id="loop" title="Go round again at the end">Loop</button>
-    <button id="pingpong" title="Play forward, then back again">There and back</button>
-    <span class="spacer"></span>
-    <button id="add" title="New empty page after this one (N)">+ Page</button>
-    
-    <button id="dup" title="Copy this page after itself (D)">Copy page</button><button id="del" title="Remove this page">Remove</button>
-    <details id="pagemenu"><summary title="More page commands">More</summary><div class="menu"><button id="addbefore" title="New empty page before this one">New page before</button><button id="moveearlier" title="Move this page one earlier">Move page earlier</button><button id="movelater" title="Move this page one later">Move page later</button><button id="reverse" title="Turn the whole book back to front">Reverse all pages</button></div></details>
+    <div class="barrow" id="barpage">
+      <button id="first" title="First page (Home)">|&lt;</button><button id="prev" title="Page before (Left)">&lt;</button>
+      <div id="count">1 / 1</div>
+      <button id="next" title="Next page; makes one at the end (Right)">&gt;</button><button id="last" title="Last page (End)">&gt;|</button>
+      <button id="play" class="big" title="Play or stop (Space)">Play</button>
+    </div>
+    <div class="barrow" id="barspeed">
+      <label for="speed">Speed</label><input id="speed" type="range" min="0" max="7" step="1"><span id="fps"></span>
+      <label for="hold">Hold</label><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span>
+    </div>
+    <div class="barrow" id="barmode">
+      <button id="loop" title="Go round again at the end">Loop</button>
+      <button id="pingpong" title="Play forward, then back again">There and back</button>
+    </div>
+    <div class="barrow" id="barpages">
+      <span class="spacer"></span>
+      <button id="add" title="New empty page after this one (N)">+ Page</button>
+      <button id="dup" title="Copy this page after itself (D)">Copy page</button><button id="del" title="Remove this page">Remove</button>
+      <details id="pagemenu"><summary title="More page commands">More</summary><div class="menu"><button id="addbefore" title="New empty page before this one">New page before</button><button id="moveearlier" title="Move this page one earlier">Move page earlier</button><button id="movelater" title="Move this page one later">Move page later</button><button id="reverse" title="Turn the whole book back to front">Reverse all pages</button></div></details>
+    </div>
   </div>
   <div id="strip" aria-label="Pages"></div>
 </footer>

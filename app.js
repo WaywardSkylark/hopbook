@@ -1440,6 +1440,8 @@ function selftest() {
   settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false;
   const phoneScale = fitScale(390, 700, true), deskScale = fitScale(390, 700, false);
   ok('a phone uses the full width for the page', phoneScale > 1.46 && deskScale === 1 && fitScale(1000, 800, false) > 1);
+  const barGroups = [...document.querySelectorAll('#bar > .barrow')].map(g => g.id).join();
+  ok('the phone page bar has page/Play, speed/hold, modes and page commands in order', barGroups === 'barpage,barspeed,barmode,barpages' && $('barpage').contains($('play')) && $('barspeed').contains($('speed')) && $('barspeed').contains($('hold')) && $('barmode').contains($('loop')) && $('barmode').contains($('pingpong')) && $('barpages').contains($('add')) && $('barpages').contains($('pagemenu')));
   const toolsPanel = document.querySelector('.panel[aria-label="Tools"]');
   layoutForScreen(true);
   toggleDrawer();
