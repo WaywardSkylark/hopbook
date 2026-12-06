@@ -194,7 +194,7 @@
       <button id="play" class="big" title="Play or stop (Space)">Play</button>
     </div>
     <div class="barrow" id="barspeed">
-      <label for="speed">Speed</label><select id="speed" title="Named frame rate"></select><span id="fps"></span>
+      <label for="speed">Speed</label><select id="speed" title="How fast the pages turn"></select><span id="fps"></span>
       <label for="hold">Hold</label><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span>
     </div>
     <div class="barrow" id="barmode">
@@ -210,6 +210,12 @@
   </div>
   <div id="strip" aria-label="Pages"></div>
 </footer>
+<dialog id="sizepick" aria-labelledby="sizepickh">
+  <h2 id="sizepickh">Page size</h2>
+  <p>A book keeps its size for life.</p>
+  <div id="sizechoices"></div>
+  <form method="dialog"><button title="Go back without making a book">Cancel</button></form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>

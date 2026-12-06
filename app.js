@@ -16,8 +16,8 @@ const RATES = [
   { rate: 24, name: 'Traditional' },
   { rate: 30, name: 'Smooth' },
 ];
-const rateName = r => (RATES.find(x => x.rate === r) || { name: 'Old rate' }).name;
-const rateText = r => rateName(r) + ', ' + r + ' a second';
+const rateName = r => (RATES.find(x => x.rate === r) || { name: '' }).name;
+const rateText = r => (rateName(r) ? rateName(r) + ', ' : '') + r + ' a second';
 const knownRate = r => RATES.some(x => x.rate === r) || OLD_FPS.includes(r);
 const rateOf = b => { const r = b.rate === true ? b.speed : OLD_FPS[b.speed]; return typeof r === 'number' && isFinite(r) && r > 0 ? r : b.rate === true ? 12 : 6; };
 const sizeOf = (w, h) => PAGESIZES.find(s => s.w === w && s.h === h) || null;
@@ -60,20 +60,14 @@ const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBook = (size = PAGESIZES[0]) => ({ id: newId(), name: 'Untitled', paper: 0, w: size.w, h: size.h, speed: 12, rate: true, loop: true, pingpong: false, pages: [blankPage(size.w, size.h)] });
-function parseSizeChoice(t) {
-  const q = String(t).trim().toLowerCase().replace(/\s+/g, '');
-  return PAGESIZES.find(s => { const n = s.name.toLowerCase(); return n === q || (s.w + 'x' + s.h) === q || (n + s.w + 'x' + s.h) === q; }) || null;
-}
-function newBookAsked() {
-  let size = null;
-  while (!size) {
-    const t = prompt('Page size for the new book (it keeps it for life): Classic 256x192, Wide 320x180, Square 240x240, Tall 180x320 or Big 512x384.', 'Classic');
-    if (t === null) return;
-    size = parseSizeChoice(t);
-    if (!size) alert('Choose Classic, Wide, Square, Tall or Big.');
-  }
-  openBook(newBook(size));
-}
+function newBookAsked() { $('sizepick').showModal(); }
+PAGESIZES.forEach(s => {
+  const b = document.createElement('button'), box = document.createElement('i'), n = document.createElement('b'), d = document.createElement('span');
+  b.className = 'sizechoice'; b.title = s.name + ' page, ' + s.w + ' by ' + s.h;
+  box.style.width = s.w / 8 + 'px'; box.style.height = s.h / 8 + 'px'; n.textContent = s.name; d.textContent = s.w + ' x ' + s.h;
+  b.append(box, n, d); b.onclick = () => { $('sizepick').close(); openBook(newBook(s)); };
+  $('sizechoices').appendChild(b);
+});
 let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0, textValue = '', textScale = 0;
@@ -582,7 +576,7 @@ function rebuildStrip() {
 }
 function syncSpeed() {
   const rate = rateOf(doc), choices = RATES.slice();
-  if (!choices.some(x => x.rate === rate)) choices.push({ rate, name: 'Old rate' });
+  if (!choices.some(x => x.rate === rate)) choices.push({ rate, name: rate + ' a second' });
   const sig = choices.map(x => x.rate + ':' + x.name).join('|');
   const sel = $('speed');
   if (sel.dataset.sig !== sig) {
@@ -590,7 +584,7 @@ function syncSpeed() {
     sel.dataset.sig = sig;
   }
   sel.value = String(rate);
-  $('fps').textContent = rateText(rate);
+  $('fps').textContent = rateName(rate) ? rate + ' a second' : '';   // an odd old rate is already spelled out in the list
 }
 function refresh() {
   if (sel && (sel.i !== cur || sel.layer !== layer)) sel = null;
@@ -642,7 +636,7 @@ function refresh() {
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
 function fitScale(w, h, mobile) {
   const raw = Math.min((w - 16) / W, (h - 24) / H);
-  return mobile ? Math.max(.5, raw) : Math.max(1, Math.floor(raw));
+  return mobile ? Math.max(.5, raw) : raw >= 2 ? Math.floor(raw) : Math.max(1, Math.floor(raw * 2) / 2);
 }
 function fit() {
   const st = $('stage'), k = fitScale(st.clientWidth, st.clientHeight, document.body.classList.contains('mobile'));
@@ -1397,8 +1391,8 @@ document.querySelectorAll('[data-ghost]').forEach(b => b.onclick = () => { ghost
 on('ghostafter', () => { ghostAhead = !ghostAhead; if (ghostAhead) onion = true; say(ghostAhead ? 'Also showing the page after, faintly.' : 'Not showing the page after.'); refresh(); });
 
 PAPERNAMES.forEach((name, i) => {
-  const b = document.createElement('button'); b.className = 'paper'; b.textContent = name; b.title = name + ' paper for the whole book';
-  b.style.background = `rgb(${PAL[i][0]})`; b.style.color = darkPaper(i) ? '#fff' : '#2a211c';
+  const b = document.createElement('button'); b.className = 'paper'; b.title = name + ' paper for the whole book'; b.setAttribute('aria-label', name + ' paper');
+  b.style.background = `rgb(${PAL[i][0]})`;
   b.onclick = () => { doc.paper = i; changed(true); say('Paper: ' + name + '.'); };
   $('papers').appendChild(b);
 });
@@ -1888,7 +1882,7 @@ function selftest() {
   openBook(doc); pasteSel();
   ok('the selection clipboard survives opening another book', doc.name === 'Clip B' && doc.pages[0].l[0][12 * W + 20] === 1 && doc.pages[0].l[0][13 * W + 21] === 1 && selActive());
   clip = null; sel = null;
-  ok('the five page sizes have plain names and exact dimensions', PAGESIZES.map(s => s.name + ':' + s.w + 'x' + s.h).join() === 'Classic:256x192,Wide:320x180,Square:240x240,Tall:180x320,Big:512x384' && parseSizeChoice('tall') === PAGESIZES[3] && parseSizeChoice('512 x 384') === PAGESIZES[4] && parseSizeChoice('Classic 256x192') === PAGESIZES[0] && !parseSizeChoice('Huge'));
+  ok('the five page sizes have plain names and exact dimensions', PAGESIZES.map(s => s.name + ':' + s.w + 'x' + s.h).join() === 'Classic:256x192,Wide:320x180,Square:240x240,Tall:180x320,Big:512x384' && $('sizechoices').children.length === 5 && $('sizechoices').children[3].textContent === 'Tall180 x 320');
   const big = newBook(PAGESIZES[4]), bigMark = (big.h - 1) * big.w + (big.w - 1);
   big.pages[0].l[1][bigMark] = 1;
   const bigBack = fromFile(JSON.stringify(packBook(big)));
@@ -1918,7 +1912,7 @@ function selftest() {
   const tallGif = withPageSize(180, 320, () => gif(1));
   const tallFit = withPageSize(180, 320, () => fitRect(400, 100));
   ok('GIF and trace fitting follow a Tall page', (tallGif[6] | tallGif[7] << 8) === 180 && (tallGif[8] | tallGif[9] << 8) === 320 && tallFit.x === 0 && tallFit.y === 137 && tallFit.w === 180 && tallFit.h === 45);
-  ok('the six named rates are plain and named', RATES.map(x => x.rate + ':' + x.name).join() === '1:Slideshow,4:Sketch,8:Lively,12:Cartoon,24:Traditional,30:Smooth' && rateText(24) === 'Traditional, 24 a second' && rateName(6) === 'Old rate' && newBook().speed === 12 && newBook().rate === true);
+  ok('the six named rates are plain and named', RATES.map(x => x.rate + ':' + x.name).join() === '1:Slideshow,4:Sketch,8:Lively,12:Cartoon,24:Traditional,30:Smooth' && rateText(24) === 'Traditional, 24 a second' && rateText(6) === '6 a second' && newBook().speed === 12 && newBook().rate === true);
   const oldIndexRates = OLD_FPS.map((v, i) => { const j = JSON.parse(JSON.stringify(packBook(newBook()))); j.speed = i; delete j.rate; return fromFile(JSON.stringify(j)).speed; });
   ok('old speed indexes convert to their exact old rates', oldIndexRates.join() === '0.5,1,2,4,6,12,20,30');
   const rateBook = newBook(); rateBook.speed = 24; rateBook.rate = true;
@@ -1937,11 +1931,11 @@ function selftest() {
   ok('a missing old speed defaults to 6 and bad rate values are refused', fromFile(JSON.stringify(noSpeed)).speed === 6 && badRateCaught && badSpeedCaught && oddSpeedCaught);
   doc = { id: 'rate', name: 'Rate', paper: 0, speed: 24, rate: true, loop: true, pages: [blankPage()] }; cur = 0; refresh();
   const speedSelect = $('speed');
-  const namedSpeed = speedSelect.value === '24' && $('fps').textContent === 'Traditional, 24 a second' && [...speedSelect.options].map(o => o.value).join() === '1,4,8,12,24,30';
+  const namedSpeed = speedSelect.value === '24' && $('fps').textContent === '24 a second' && speedSelect.selectedOptions[0].textContent === 'Traditional' && [...speedSelect.options].map(o => o.value).join() === '1,4,8,12,24,30';
   speedSelect.value = '8'; speedSelect.dispatchEvent(new Event('change'));
   ok('the speed picker shows named rates and stores the chosen rate', namedSpeed && doc.speed === 8 && doc.rate === true);
   doc.speed = 6; doc.rate = true; refresh();
-  ok('an old odd rate still appears and can be kept', speedSelect.value === '6' && $('fps').textContent === 'Old rate, 6 a second' && [...speedSelect.options].some(o => o.value === '6'));
+  ok('an old odd rate still appears and can be kept', speedSelect.value === '6' && $('fps').textContent === '' && speedSelect.selectedOptions[0].textContent === '6 a second' && [...speedSelect.options].some(o => o.value === '6'));
   doc = { id: 'timing', name: 'Timing', paper: 0, speed: 24, rate: true, loop: true, pages: [{ h: 1 }, { h: 2 }] };
   ok('play, GIF and track timing use the rate itself', Math.abs(playWait(doc.pages[0]) - 1000 / 24) < 1e-9 && gifDelay(doc.pages[0]) === 4 && gifDelay(doc.pages[1]) === 8 && pageTimes()[1].at === 1000 / 24);
   const oldRateBrowser = { id: 'oldr', name: 'Old rate', paper: 0, speed: 5, loop: true, pages: [blankPage()] };

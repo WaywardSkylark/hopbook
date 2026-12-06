@@ -28,7 +28,7 @@ button.on { background: var(--meadow); border-color: var(--deep); color: #fff; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
 select { font: inherit; color: inherit; background: var(--cream); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; }
 button:disabled { opacity: .45; cursor: default; }
-.paper { font-size: 12px; padding: 4px 5px; }
+.paper { flex: 1; height: 30px; padding: 0; }
 .paper.on { border-color: var(--deep); box-shadow: 0 0 0 3px var(--carrot); color: inherit; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row > button { flex: 1; min-width: 0; }
@@ -233,3 +233,13 @@ body.mobile.wide #splash .tag { margin: 0 0 2px; font-size: 14px; }
 body.mobile.wide #splash .row { flex-direction: row; flex-wrap: wrap; width: 300px; }
 body.mobile.wide #splash .row button { flex: 1 1 40%; font-size: 15px; padding: 6px; }
 body.mobile.wide .show { width: auto; height: calc(100vh - 70px); max-width: 46vw; }
+
+/* new book: choose a page size */
+#sizepick { border: 3px solid var(--deep); border-radius: 14px; background: var(--cream, #fbf4e2); color: inherit; padding: 16px; max-width: min(520px, 92vw); font: inherit; }
+#sizepick::backdrop { background: rgba(30, 60, 40, .55); }
+#sizepick h2 { margin: 0 0 2px; font-size: 20px; }
+#sizepick p { margin: 0 0 12px; font-size: 13px; }
+#sizechoices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.sizechoice { flex: 1 1 84px; min-height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 6px; }
+.sizechoice i { display: block; border: 2px solid var(--deep); border-radius: 3px; background: #fff; margin-bottom: auto; margin-top: auto; }
+.sizechoice span { font-size: 11px; font-weight: 400; }
