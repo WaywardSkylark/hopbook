@@ -30,6 +30,7 @@ let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
+let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
@@ -481,10 +482,10 @@ function audio() {
 }
 function pageEffects(p) { const f = soundFlags(p); return EFFECTS.filter((e, i) => f[i]); }
 const soundForPage = p => muted ? [] : pageEffects(p);
-function playEffect(name) {
+function playEffect(name, dest) {
   const c = audio(); if (!c) return;
   const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-  o.connect(g); g.connect(c.destination);
+  o.connect(g); g.connect(dest || c.destination); if (dest) g.connect(c.destination);
   if (name === 'boing') {
     o.type = 'sine'; o.frequency.setValueAtTime(480, t); o.frequency.exponentialRampToValueAtTime(150, t + .18);
     g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.stop(t + .25);
@@ -497,7 +498,7 @@ function playEffect(name) {
   }
   o.start(t);
 }
-function playPageSounds() { for (const e of soundForPage(doc.pages[cur])) playEffect(e); }
+function playPageSounds() { for (const e of soundForPage(doc.pages[cur])) { try { playEffect(e, soundDest); } catch (err) {} } }
 // The recorded track follows one pass of the book, so its time offsets come from the same holds and bounce order.
 function pageTimes() {
   const n = doc.pages.length, order = [];
@@ -518,7 +519,8 @@ function endRecording() { if (rec && rec.state !== 'inactive') rec.stop(); }
 function startRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return say('This browser cannot record from a microphone.');
   navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
-    recStream = stream; recChunks = []; recActive = true;
+    if (timer) stop();
+    recStream = stream; recChunks = []; recActive = true; soundDest = null;
     const type = window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : {};
     rec = new MediaRecorder(stream, type);
     rec.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
@@ -531,13 +533,54 @@ function startRecording() {
       reader.readAsDataURL(blob); rec = null; refresh();
     };
     rec.start();
-    if (timer) stop();
     playOnce = true; playDir = 1; cur = 0; refresh(); playPageSounds(); schedulePlay();
     say('Recording from the microphone; the animation plays once.');
   }).catch(() => say('The microphone was refused or is not there. Nothing was recorded.'));
 }
+// ---- video: the page canvas plus the same sound mix into one webm ----
+const VIDEO_TYPES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+function pickVideoMime(supported) { return VIDEO_TYPES.find(t => supported(t)) || null; }
+function videoMime() { return window.MediaRecorder && cv.captureStream ? pickVideoMime(t => !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t)) : null; }
+function endVideo() {
+  if (!videoActive) return;
+  videoActive = false; soundDest = null;
+  if (videoRec && videoRec.state !== 'inactive') videoRec.stop();
+  if (videoTrackEl) videoTrackEl.pause();
+}
+function makeVideo() {
+  const mime = videoMime();
+  if (!mime) return say('This browser cannot make a video. GIF export is still there.');
+  let ac = null;
+  try { ac = audio(); } catch (err) {}
+  if (!ac) return say('This browser has no sound engine for a video. GIF export is still there.');
+  if (timer) stop();
+  const stream = cv.captureStream(30);
+  videoDest = ac.createMediaStreamDestination();
+  videoDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  videoChunks = [];
+  videoTrackEl = doc.audio ? new Audio(doc.audio) : null; videoSrcNode = null;
+  if (videoTrackEl) { videoSrcNode = ac.createMediaElementSource(videoTrackEl); videoSrcNode.connect(ac.destination); videoSrcNode.connect(videoDest); }
+  try { videoRec = new MediaRecorder(stream, { mimeType: mime }); } catch (e) { videoSrcNode = null; videoTrackEl = null; videoDest = null; return say('This browser cannot make a video. GIF export is still there.'); }
+  videoRec.ondataavailable = e => { if (e.data && e.data.size) videoChunks.push(e.data); };
+  videoRec.onstop = () => {
+    download(fileName() + '.webm', new Blob(videoChunks, { type: videoRec.mimeType || mime }));
+    if (videoSrcNode) { try { videoSrcNode.disconnect(); } catch (e) {} }
+    videoRec = null; videoTrackEl = null; videoSrcNode = null; videoDest = null; refresh();
+    say('Video made with its sound. GIF export is still there.');
+  };
+  videoActive = true; soundDest = videoDest; playOnce = true; playDir = 1; cur = 0; refresh();
+  try { videoRec.start(); } catch (err) { videoActive = false; soundDest = null; videoRec = null; return say('This browser cannot make a video. GIF export is still there.'); }
+  playPageSounds();
+  if (videoTrackEl) { videoTrackEl.currentTime = 0; videoTrackEl.play().catch(() => {}); }
+  schedulePlay(); say('Making the video now; it plays once with its sound.');
+}
 // ---- playing ----
-function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } if (audioEl) audioEl.pause(); }
+function stop() {
+  if (timer) { clearInterval(timer); timer = null; refresh(); }
+  if (audioEl) audioEl.pause();
+  if (videoActive) endVideo();
+  if (recActive) endRecording();
+}
 const playWait = p => 1000 / FPS[doc.speed] * holdOf(p);
 function nextStep(at, dir, last, pingpong, loop) {
   if (pingpong) {
@@ -554,14 +597,14 @@ function schedulePlay() {
   timer = setTimeout(() => {
     if (!timer) return;
     const s = nextStep(cur, playDir, doc.pages.length - 1, doc.pingpong, playOnce ? false : doc.loop);
-    if (s.stop) { stop(); if (recActive) endRecording(); return; }
+    if (s.stop) return stop();
     cur = s.cur; playDir = s.dir; refresh(); playPageSounds(); schedulePlay();
   }, playWait(doc.pages[cur]));
 }
 function play() {
   if (timer) return stop();
   if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
-  playOnce = false; playDir = 1; refresh(); playPageSounds(); startTrack(); schedulePlay();
+  playOnce = false; playDir = 1; soundDest = null; refresh(); playPageSounds(); startTrack(); schedulePlay();
 }
 function stepPage(d) { stop(); go(cur + d); }
 
@@ -790,6 +833,7 @@ on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t
 const fileName = () => (doc.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
 on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
 on('gif', () => { download(fileName() + '.gif', new Blob([gif(2)], { type: 'image/gif' })); say('GIF made: ' + doc.pages.length + ' pages at ' + FPS[doc.speed] + ' a second.'); });
+on('video', makeVideo);
 on('open', () => $('file').click());
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const b = fromFile(t); saveNow(); keep(b); openBook(b); say('Opened ' + f.name + '.'); }).catch(err => { const m = 'Could not open that file (' + err.message + '). Nothing was changed.'; if (document.body.dataset.screen === 'editor') say(m); else alert(m); }); e.target.value = ''; };
 addEventListener('keydown', e => {
@@ -1035,6 +1079,7 @@ function selftest() {
   ok('a track that is not audio data is refused', badTrackCaught);
   cur = 0; refresh(); $('removetrack').click();
   ok('removing the track clears it from the book', !doc.audio && $('say').textContent === 'Recorded track removed.');
+  ok('the video exporter picks a webm codec and reports when it cannot', pickVideoMime(t => t.indexOf('vp8') >= 0) === 'video/webm;codecs=vp8,opus' && pickVideoMime(() => false) === null && $('video').textContent === 'Make video');
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
