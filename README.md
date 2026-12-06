@@ -10,9 +10,10 @@ It runs in a browser, offline, with nothing to install.
 Open **[waywardskylark.github.io/hopbook](https://waywardskylark.github.io/hopbook/)**. That is all: no
 install, no account.
 
-To use it offline, download the zip from the green **Code** button and open `index.html` in a browser.
+**Windows, as its own window:** download the zip from the
+[latest release](https://github.com/WaywardSkylark/hopbook/releases/latest), unzip it and run `Hopbook.exe`.
 
-**As its own window, without a browser (Linux):** run `./hopbook.py` from the downloaded folder.
+**Linux, as its own window:** download the source (the green **Code** button) and run `./hopbook.py`.
 
 ```sh
 # Arch / CachyOS
@@ -21,7 +22,8 @@ sudo pacman -S python-gobject gtk4 webkitgtk-6.0
 sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-webkit-6.0
 ```
 
-Your books are kept in that browser (or, in the window version, on your computer). "Save" in the Book section, or "Back up everything" in the gallery,
+Your books are kept in that browser, or on your computer in the window versions. Opening `index.html`
+from the download in any browser works offline too. "Save" in the Book section, or "Back up everything" in the gallery,
 writes them to a file you can keep.
 
 ## Learn it
@@ -29,7 +31,7 @@ writes them to a file you can keep.
 - Press **Help** on the title page or in the editor: every tool and key, one line each.
 - The gallery has five examples; open a copy of one and take it apart.
 - For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL;
-  `./hopbook.py --check` does the same in the window version.
+  `./hopbook.py --check` does the same in the Linux window, and `win/build.sh` builds the Windows zip.
 
 ## License
 
