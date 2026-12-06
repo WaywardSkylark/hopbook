@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hopbook</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="splash">
+<section id="splash" class="screen" aria-label="Title page">
+  <div class="who">
+    <span id="bigbunny"></span>
+    <h1 class="title">Hopbook</h1>
+    <p class="tag">a flipbook that hops</p>
+    <div class="row">
+      <button id="s-cont" hidden></button>
+      <button id="s-new">New book</button>
+      <button id="s-gal">Gallery</button>
+    </div>
+  </div>
+  <figure><canvas id="s-show" class="show" width="256" height="192"></canvas><figcaption id="s-cap"></figcaption></figure>
+</section>
+<section id="gallery" class="screen" aria-label="Gallery">
+  <div class="top"><h1>Gallery</h1><button id="g-new">New book</button><button id="g-open">Open file</button><span class="spacer"></span><button id="g-back">Title page</button></div>
+  <h2>Your books</h2><p class="empty" id="g-none" hidden>Nothing here yet. Start a new book, or open a copy of an example below.</p><div class="grid" id="g-mine"></div>
+  <h2>Examples</h2><div class="grid" id="g-ex"></div>
+</section>
+<header>
+  <svg id="bunny" class="bunny" viewBox="0 0 78 84" aria-hidden="true">
+    <ellipse class="ear l" cx="27" cy="24" rx="8" ry="22" fill="#fffaf0" stroke="#2f6b43" stroke-width="3"/>
+    <ellipse class="ear r" cx="51" cy="24" rx="8" ry="22" fill="#fffaf0" stroke="#2f6b43" stroke-width="3"/>
+    <ellipse cx="27" cy="26" rx="3" ry="13" fill="#f6b6c6"/><ellipse cx="51" cy="26" rx="3" ry="13" fill="#f6b6c6"/>
+    <ellipse cx="39" cy="60" rx="27" ry="22" fill="#fffaf0" stroke="#2f6b43" stroke-width="3"/>
+    <circle cx="29" cy="56" r="3.2" fill="#2a211c"/><circle cx="49" cy="56" r="3.2" fill="#2a211c"/>
+    <path d="M36 63 h6 l-3 4 z" fill="#e0486e"/><path d="M39 67 v4 M39 71 q-4 4 -8 1 M39 71 q4 4 8 1" fill="none" stroke="#2a211c" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="22" cy="65" r="4" fill="#f6b6c6" opacity=".7"/><circle cx="56" cy="65" r="4" fill="#f6b6c6" opacity=".7"/>
+  </svg>
+  <h1>Hopbook</h1>
+  <div id="say" role="status">Draw a little on each page, then press Play and watch it hop.</div>
+  <div class="spacer"></div>
+  <button id="title" title="Rename this book"></button><button id="togallery" title="All your books and the examples">Gallery</button>
+</header>
+<main>
+  <section class="panel" aria-label="Tools">
+    <h2>Tool</h2>
+    <div class="row"><button data-tool="pen" title="Pen (P)">Pen</button><button data-tool="erase" title="Eraser (E)">Eraser</button></div>
+    <div class="row"><button data-tool="fill" title="Fill an enclosed area (F)">Fill</button><button data-tool="move" title="Slide the whole layer (M)">Move</button></div>
+    <h2>Size</h2>
+    <div class="row" id="sizes"></div>
+    <h2>Pattern</h2>
+    <div class="row" id="pats"></div>
+    <h2>Page</h2>
+    <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
+    <div class="row"><button id="clear" title="Wipe this layer on this page">Wipe layer</button></div>
+    <div class="row"><button id="onion" title="Show the page before, faintly (O)">Ghost</button><button id="dark" title="Light or dark paper for the whole book">Paper</button></div>
+  </section>
+  <div id="stage"><canvas id="paper" width="256" height="192" aria-label="Drawing page"></canvas></div>
+  <section class="panel" aria-label="Layers">
+    <h2>Layer</h2>
+    <div class="row"><button data-layer="0" title="Front layer (1)">Front</button><button data-layer="1" title="Back layer (2)">Back</button></div>
+    <h2>Ink for this layer</h2>
+    <div class="row" id="inks"></div>
+    <h2>Book</h2>
+    <div class="row"><button id="save" title="Save the book as a file">Save file</button></div>
+    <div class="row"><button id="open" title="Open a saved book">Open file</button></div>
+    <div class="row"><button id="gif" title="Save the animation as a GIF">Make GIF</button></div>
+    <div class="row"><button id="new" title="Start an empty book">New book</button></div>
+    <input type="file" id="file" accept=".json,application/json">
+  </section>
+</main>
+<footer>
+  <div id="bar">
+    <button id="first" title="First page (Home)">|&lt;</button><button id="prev" title="Page before (Left)">&lt;</button>
+    <div id="count">1 / 1</div>
+    <button id="next" title="Next page; makes one at the end (Right)">&gt;</button><button id="last" title="Last page (End)">&gt;|</button>
+    <button id="play" class="big" title="Play or stop (Space)">Play</button>
+    <label for="speed">Speed</label><input id="speed" type="range" min="0" max="7" step="1"><span id="fps"></span>
+    <button id="loop" title="Go round again at the end">Loop</button>
+    <span class="spacer"></span>
+    <button id="add" title="New empty page after this one (N)">+ Page</button><button id="dup" title="Copy this page after itself (D)">Copy page</button><button id="del" title="Remove this page">Remove</button>
+  </div>
+  <div id="strip" aria-label="Pages"></div>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

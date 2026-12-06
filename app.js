@@ -1,0 +1,361 @@
+'use strict';
+const W = 256, H = 192, N = W * H, FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], SIZES = [1, 2, 3, 5, 8], MAXPAGES = 999;
+// colour slots, also the GIF palette: 0 paper, 1 contrast ink, 2 berry, 3 leaf, 4 ghost
+const PAL = [[[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [226, 214, 190]], [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [70, 62, 76]]];
+const INKNAMES = ['Ink', 'Berry', 'Leaf'];
+const PATS = [(x, y) => true, (x, y) => ((x + y) & 1) === 0, (x, y) => (x & 1) === 0 && (y & 1) === 0, (x, y) => (y & 1) === 0];
+const $ = id => document.getElementById(id);
+const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1] });
+const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice() });
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pages: [blankPage()] });
+let doc = newBook(), dirty = false;
+let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
+const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
+
+// ---- drawing on the bitmaps ----
+function stamp(a, x, y, val) {
+  const r = size / 2, o = Math.floor((size - 1) / 2);
+  for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+    if (size > 2 && (dx + .5 - r) ** 2 + (dy + .5 - r) ** 2 > r * r) continue;   // round brush from size 3 up
+    const px = x - o + dx, py = y - o + dy;
+    if (px < 0 || py < 0 || px >= W || py >= H) continue;
+    if (val ? PATS[pat](px, py) : true) a[py * W + px] = val;
+  }
+}
+function line(a, x0, y0, x1, y1, val) {
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (;;) { stamp(a, x0, y0, val); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+function fill(a, x, y) {                                    // paint the blank area under the pointer, up to the lines round it
+  if (a[y * W + x]) return;
+  const seen = new Uint8Array(N), st = [y * W + x]; seen[st[0]] = 1;
+  while (st.length) {
+    const i = st.pop(), px = i % W, py = (i - px) / W;
+    if (PATS[pat](px, py)) a[i] = 1;
+    for (const j of [px > 0 ? i - 1 : -1, px < W - 1 ? i + 1 : -1, py > 0 ? i - W : -1, py < H - 1 ? i + W : -1])
+      if (j >= 0 && !seen[j] && !a[j]) { seen[j] = 1; st.push(j); }
+  }
+}
+function shifted(src, dx, dy) {
+  const out = new Uint8Array(N);
+  for (let y = 0; y < H; y++) { const sy = y - dy; if (sy < 0 || sy >= H) continue; for (let x = 0; x < W; x++) { const sx = x - dx; if (sx >= 0 && sx < W) out[y * W + x] = src[sy * W + sx]; } }
+  return out;
+}
+// one page as palette indices (front layer over back layer over paper)
+function indices(p, ghost) {
+  const out = new Uint8Array(N), a = p.l[0], b = p.l[1], ca = p.c[0] + 1, cb = p.c[1] + 1;
+  for (let i = 0; i < N; i++) out[i] = a[i] ? ca : b[i] ? cb : ghost && (ghost.l[0][i] || ghost.l[1][i]) ? 4 : 0;
+  return out;
+}
+function paint(target, im, idx, paper = doc.paper) {
+  const pal = PAL[paper], d = im.data;
+  for (let i = 0, j = 0; i < N; i++, j += 4) { const c = pal[idx[i]]; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
+  target.putImageData(im, 0, 0);
+}
+const draw = () => paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null));
+
+// ---- pages, undo ----
+function snap() { undoS.push({ i: cur, p: clonePage(doc.pages[cur]) }); if (undoS.length > 40) undoS.shift(); redoS = []; }
+function swapHistory(from, to) {
+  const s = from.pop(); if (!s || !doc.pages[s.i]) return;
+  to.push({ i: s.i, p: clonePage(doc.pages[s.i]) }); doc.pages[s.i] = s.p; cur = s.i; changed(true);
+}
+// shortcut: adding or removing pages forgets the undo history (indices would shift), upgrade if people lose work to it
+function structural() { undoS = []; redoS = []; changed(true); }
+function go(i) { cur = Math.max(0, Math.min(doc.pages.length - 1, i)); refresh(); }
+function addPage(p) {
+  if (doc.pages.length >= MAXPAGES) return say('The book is full: ' + MAXPAGES + ' pages.');
+  doc.pages.splice(cur + 1, 0, p); cur++; structural(); hop();
+}
+function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoundingClientRect(); b.classList.add('hop'); }
+function say(t) { $('say').textContent = t; }
+
+// ---- screen ----
+let thumbs = [];
+function thumb(i) { const c = thumbs[i]; if (c) paint(c.getContext('2d'), c.im, indices(doc.pages[i])); }
+function rebuildStrip() {
+  const s = $('strip'); s.textContent = ''; thumbs = [];
+  doc.pages.forEach((p, i) => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; c.im = c.getContext('2d').createImageData(W, H); c.title = 'Page ' + (i + 1);
+    c.onclick = () => { stop(); go(i); }; s.appendChild(c); thumbs.push(c); thumb(i);
+  });
+}
+function refresh() {
+  draw();
+  $('count').textContent = (cur + 1) + ' / ' + doc.pages.length;
+  thumbs.forEach((c, i) => c.classList.toggle('cur', i === cur));
+  if (thumbs[cur] && !timer) thumbs[cur].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+  document.querySelectorAll('[data-layer]').forEach(b => b.classList.toggle('on', +b.dataset.layer === layer));
+  [...$('sizes').children].forEach((b, i) => b.classList.toggle('on', SIZES[i] === size));
+  [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
+  [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
+  $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('dark').classList.toggle('on', !!doc.paper);
+  $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
+  $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
+  $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
+}
+function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
+function fit() {
+  const st = $('stage'), k = Math.max(1, Math.floor(Math.min((st.clientWidth - 16) / W, (st.clientHeight - 24) / H)));
+  cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px';
+}
+
+// ---- pointer ----
+let stroke = null;
+const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * W / r.width), Math.floor((e.clientY - r.top) * H / r.height)]; };
+cv.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  stop(); cv.setPointerCapture(e.pointerId); snap();
+  const [x, y] = at(e), a = doc.pages[cur].l[layer];
+  if (tool === 'fill') { if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
+  stroke = { x, y, x0: x, y0: y, src: tool === 'move' ? a.slice() : null };
+  if (tool !== 'move') stamp(a, x, y, tool === 'pen' ? 1 : 0);
+  draw();
+});
+cv.addEventListener('pointermove', e => {
+  if (!stroke) return;
+  const [x, y] = at(e), p = doc.pages[cur];
+  if (tool === 'move') p.l[layer] = shifted(stroke.src, x - stroke.x0, y - stroke.y0);
+  else line(p.l[layer], stroke.x, stroke.y, x, y, tool === 'pen' ? 1 : 0);
+  stroke.x = x; stroke.y = y; draw();
+});
+const endStroke = () => { if (stroke) { stroke = null; changed(); } };
+cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
+
+// ---- playing ----
+function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
+function play() {
+  if (timer) return stop();
+  if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
+  if (cur === doc.pages.length - 1) cur = 0;
+  timer = setInterval(() => {
+    if (cur < doc.pages.length - 1) cur++; else if (doc.loop) cur = 0; else return stop();
+    refresh();
+  }, 1000 / FPS[doc.speed]);
+  refresh();
+}
+
+// ---- keeping the book: in the browser, as a file, as a GIF ----
+function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
+function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
+const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack) })) });
+function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
+  const j = JSON.parse(text), ok = n => Number.isInteger(n);
+  if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
+  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop,
+    pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k) }; }) };
+}
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function gif(scale) {                                       // GIF89a, 8 colours, looping
+  const w = W * scale, h = H * scale, out = [], pal = PAL[doc.paper], b16 = n => out.push(n & 255, n >> 8);
+  for (const ch of 'GIF89a') out.push(ch.charCodeAt(0));
+  b16(w); b16(h); out.push(0xF2, 0, 0);
+  for (let i = 0; i < 8; i++) out.push(...(pal[i] || [0, 0, 0]));
+  out.push(0x21, 0xFF, 11); for (const ch of 'NETSCAPE2.0') out.push(ch.charCodeAt(0)); out.push(3, 1, 0, 0, 0);
+  const delay = Math.max(2, Math.round(100 / FPS[doc.speed]));
+  for (const p of doc.pages) {
+    const idx = indices(p);
+    out.push(0x21, 0xF9, 4, 0); b16(delay); out.push(0, 0, 0x2C); b16(0); b16(0); b16(w); b16(h); out.push(0, 3);
+    const bytes = []; let acc = 0, nb = 0, bits = 4, next = 10, dict = new Map(), pre = -1;      // LZW, 3-bit symbols: clear = 8, end = 9
+    const emit = c => { acc |= c << nb; nb += bits; while (nb >= 8) { bytes.push(acc & 255); acc >>= 8; nb -= 8; } };
+    emit(8);
+    for (let y = 0; y < h; y++) { const row = Math.floor(y / scale) * W; for (let x = 0; x < w; x++) {
+      const k = idx[row + Math.floor(x / scale)];
+      if (pre < 0) { pre = k; continue; }
+      const key = pre * 8 + k, hit = dict.get(key);
+      if (hit !== undefined) { pre = hit; continue; }
+      emit(pre); dict.set(key, next++); if (next > (1 << bits) && bits < 12) bits++;
+      if (next === 4096) { emit(8); dict = new Map(); next = 10; bits = 4; }
+      pre = k;
+    } }
+    emit(pre); emit(9); if (nb) bytes.push(acc & 255);
+    for (let i = 0; i < bytes.length; i += 255) { const part = bytes.slice(i, i + 255); out.push(part.length, ...part); }
+    out.push(0);
+  }
+  out.push(0x3B); return new Uint8Array(out);
+}
+// every book is kept in the browser under "b:<id>"; without a database they last only until the tab closes
+let db = null, saveT = 0, lastId = null; const mem = new Map();
+const store = {
+  all(cb) { if (!db) return cb([...mem.values()]); const r = db.transaction('kv').objectStore('kv').getAll(IDBKeyRange.bound('b:', 'b:\uffff')); r.onsuccess = () => cb(r.result); r.onerror = () => cb([...mem.values()]); },
+  put(d) { d.modified = Date.now(); lastId = d.id; if (!db) return mem.set(d.id, d); const s = db.transaction('kv', 'readwrite').objectStore('kv'); s.put(d, 'b:' + d.id); s.put(d.id, 'last'); },
+  del(id) { mem.delete(id); if (lastId === id) lastId = null; if (db) db.transaction('kv', 'readwrite').objectStore('kv').delete('b:' + id); },
+};
+function saveNow() { clearTimeout(saveT); if (dirty) { store.put(doc); dirty = false; } }
+function saveSoon() { clearTimeout(saveT); saveT = setTimeout(saveNow, 800); }
+function openDb(done) {
+  let r; try { r = indexedDB.open('hopbook', 1); } catch (e) { return done(); }
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onerror = () => done();
+  r.onsuccess = () => {
+    db = r.result; const s = db.transaction('kv', 'readwrite').objectStore('kv'), old = s.get('book'), last = s.get('last');
+    old.onsuccess = () => { const b = old.result; if (b && b.pages && b.pages.length) { b.id = newId(); b.name = 'My first book'; b.modified = Date.now(); s.put(b, 'b:' + b.id); s.put(b.id, 'last'); lastId = b.id; s.delete('book'); } };   // the single book of the first version
+    last.onsuccess = () => { if (typeof last.result === 'string') lastId = last.result; };
+    s.transaction.oncomplete = () => done(); s.transaction.onerror = () => done();
+  };
+}
+
+// ---- title page and gallery ----
+let ticker = null, shows = [];
+function showOn(c, book) { shows.push({ c: c.getContext('2d'), im: c.getContext('2d').createImageData(W, H), book, i: 0 }); paint(shows[shows.length - 1].c, shows[shows.length - 1].im, indices(book.pages[0]), book.paper); }
+function screen(name) {
+  stop(); saveNow(); clearInterval(ticker); shows = []; document.body.dataset.screen = name;
+  if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
+  if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
+}
+function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
+function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pages: b.pages.map(clonePage) }; }
+function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
+function buildSplash() {
+  const ex = examples(), pick = ex[Math.floor(Math.random() * ex.length)];
+  showOn($('s-show'), pick); $('s-cap').textContent = 'Now showing: ' + pick.name;
+  $('s-cont').hidden = true;
+  store.all(list => { const b = list.find(x => x.id === lastId); if (b) { $('s-cont').hidden = false; $('s-cont').textContent = 'Carry on with "' + b.name + '"'; $('s-cont').onclick = () => openBook(b); } });
+}
+function card(b, mine) {
+  const d = document.createElement('div'), c = document.createElement('canvas'), n = document.createElement('div'), m = document.createElement('small'), r = document.createElement('div');
+  const btn = (t, f, tip) => { const x = document.createElement('button'); x.textContent = t; x.title = tip; x.onclick = f; r.appendChild(x); };
+  d.className = 'card'; c.width = W; c.height = H; n.className = 'name'; n.textContent = b.name; r.className = 'row';
+  m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + FPS[b.speed] + ' a second';
+  const open = () => mine ? openBook(b) : (keep(copyOf(b, b.name)), openBook(doc));
+  c.title = mine ? 'Open' : 'Open a copy'; c.onclick = open;
+  if (mine) {
+    btn('Open', open, 'Draw in this book');
+    btn('Rename', () => { const t = prompt('Name for this book', b.name); if (t && t.trim()) { b.name = t.trim().slice(0, 60); store.put(b); buildGallery(); } }, 'Change its name');
+    btn('Delete', () => { if (confirm('Delete "' + b.name + '"? This cannot be undone.')) { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); } }, 'Remove it for good');
+  } else btn('Open a copy', open, 'Makes your own copy to play with; the example stays as it is');
+  d.append(c, n, m, r); showOn(c, b); return d;
+}
+function buildGallery() {
+  shows = []; $('g-ex').replaceChildren(...examples().map(b => card(b, false)));
+  store.all(list => { list.sort((a, b) => (b.modified || 0) - (a.modified || 0)); $('g-none').hidden = list.length > 0; $('g-mine').replaceChildren(...list.map(b => card(b, true))); });
+}
+
+// ---- the five examples, drawn by code ----
+let EX = null;
+function examples() {
+  if (EX) return EX;
+  const keepSize = size, keepPat = pat;
+  const E = (a, cx, cy, rx, ry, v = 1, p = 0) => { for (let y = Math.ceil(cy - ry); y <= cy + ry; y++) for (let x = Math.ceil(cx - rx); x <= cx + rx; x++) if (x >= 0 && y >= 0 && x < W && y < H && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 && (!v || PATS[p](x, y))) a[y * W + x] = v; };
+  const L = (a, x0, y0, x1, y1, s = 1, v = 1, p = 0) => { size = s; pat = p; line(a, Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1), v); };
+  const book = (name, paper, speed, inks, n, f) => ({ id: 'ex-' + name, name, paper, speed, loop: true, pages: Array.from({ length: n }, (_, i) => { const pg = blankPage(); pg.c = inks; f(pg.l[0], pg.l[1], i, i / n); return pg; }) });
+  const rnd = seed => () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const rabbit = (a, x, y, lean, tuck) => {                 // faces right; lean tips the ears back, tuck folds the legs in the air
+    E(a, x - 15, y - 3, 4, 4); E(a, x, y, 15, 10 - tuck); E(a, x + 13, y - 11, 8, 7);
+    L(a, x + 10, y - 16, x + 6 - lean, y - 33, 4); L(a, x + 15, y - 16, x + 14 - lean, y - 34, 4);
+    E(a, x + 16, y - 12, 1.2, 1.2, 0); L(a, x + 21, y - 9, x + 22, y - 9, 1);
+    if (tuck) { L(a, x - 10, y + 7, x - 20, y + 9, 3); L(a, x + 8, y + 7, x + 17, y + 4, 3); } else { L(a, x - 12, y + 9, x - 2, y + 10, 3); L(a, x + 6, y + 9, x + 14, y + 10, 3); }
+  };
+  EX = [
+    book('Hop along', 0, 5, [0, 2], 16, (f, b, i, t) => {
+      L(b, 0, 152, 255, 152, 2); const r = rnd(7); for (let k = 0; k < 26; k++) { const gx = r() * 256, h = 3 + r() * 5; L(b, gx, 152, gx - 2, 152 - h, 1); L(b, gx, 152, gx + 2, 152 - h, 1); }
+      E(b, 214, 34, 15, 15); for (let k = 0; k < 8; k++) { const an = k * Math.PI / 4 + (i % 2) * .39; L(b, 214 + Math.cos(an) * 20, 34 + Math.sin(an) * 20, 214 + Math.cos(an) * 27, 34 + Math.sin(an) * 27, 2); }
+      const ph = (t * 2) % 1, up = Math.sin(ph * Math.PI), x = -24 + t * 304, y = 140 - up * 46;
+      E(b, x, 158, 15 - up * 7, 3, 1, 1); rabbit(f, x, y, up > .15 ? 7 : 0, up > .15 ? 2 : 0);
+    }),
+    book('Bounce', 0, 5, [1, 0], 14, (f, b, i, t) => {
+      L(b, 0, 166, 255, 166, 2); for (let x = 8; x < 256; x += 24) L(b, x, 172, x + 10, 172, 1);
+      const ph = t * 2 - 1, h = 1 - ph * ph, low = h < .12, y = 150 - h * 112 + (low ? 6 : 0), x = 128 + Math.sin(t * Math.PI * 2) * 60;
+      E(b, x, 170, 8 + (1 - h) * 12, 2.5, 1, 1);
+      E(f, x, y, low ? 21 : 15, low ? 10 : 16); E(f, x - 5, y - (low ? 3 : 6), low ? 5 : 3.5, low ? 2 : 4, 0);
+    }),
+    book('Carrot day', 0, 4, [2, 1], 16, (f, b, i) => {
+      const grow = Math.min(i, 7) / 7, pull = i < 9 ? 0 : Math.min(i - 9, 4) / 4, wig = i > 7 && i < 13 ? ((i % 2) * 2 - 1) * 3 : 0, top = 128 - pull * 64, cx = 128 + wig;
+      for (let k = -2; k <= 2; k++) L(f, cx, top, cx + k * 9 * grow, top - (10 + (2 - Math.abs(k)) * 9) * grow - 2, 3);
+      if (pull > 0) for (let y = 0; y < 62; y++) { const w = 13 * (1 - y / 62) + 1; if (top + y < 128 || true) L(b, cx - w, top + y, cx + w, top + y, 1, 1, top + y >= 128 ? 2 : 0); }
+      L(b, 0, 128, 255, 128, 2); const r = rnd(3); for (let k = 0; k < 60; k++) E(b, r() * 256, 134 + r() * 54, 1, 1);
+      if (i >= 13) { L(f, 60, 60, 76, 52, 2); L(f, 196, 60, 180, 52, 2); L(f, 128, 30, 128, 16, 2); }
+    }),
+    book('Night watch', 1, 3, [1, 0], 12, (f, b, i, t) => {
+      E(b, 200, 46, 24, 24); E(b, 190, 38, 5, 5, 0); E(b, 208, 54, 3.5, 3.5, 0); E(b, 204, 34, 2, 2, 0);
+      const r = rnd(11); for (let k = 0; k < 34; k++) { const x = r() * 256, y = r() * 110, big = (k + i) % 4 === 0; if (Math.hypot(x - 200, y - 46) < 30) continue; if (big) { L(b, x - 2, y, x + 2, y, 1); L(b, x, y - 2, x, y + 2, 1); } else L(b, x, y, x, y, 1); }
+      for (let x = 0; x < 256; x++) { const top = 168 - 26 * Math.exp(-(((x - 88) / 70) ** 2)); L(b, x, top, x, 191, 1, 1, 1); L(b, x, top, x, top, 1); }
+      rabbit(b, 84, 128, i % 6 === 2 ? 5 : i % 6 === 3 ? 3 : 0, 0);
+      if (i >= 3 && i <= 9) { const k = (i - 3) / 6, x = 30 + k * 150, y = 14 + k * 62; L(f, x, y, x - 26, y - 11, 2); L(f, x - 26, y - 11, x - 46, y - 19, 1); E(f, x, y, 3, 3); }
+    }),
+    book('Rainy day', 0, 5, [0, 2], 12, (f, b, i, t) => {
+      for (const [x, y, rx, ry] of [[96, 44, 30, 16], [128, 34, 34, 20], [164, 44, 30, 16], [130, 50, 52, 12]]) E(f, x, y, rx, ry);
+      for (const [x, y, rx, ry] of [[96, 44, 27, 13], [128, 34, 31, 17], [164, 44, 27, 13], [130, 50, 49, 9]]) E(f, x, y, rx, ry, 0);
+      const r = rnd(5); for (let k = 0; k < 22; k++) { const x = 74 + r() * 112, y = 66 + ((r() * 96 + i * 8) % 96); L(f, x, y, x - 2, y + 7, 1); }
+      L(b, 0, 172, 255, 172, 2); const sway = Math.sin(t * Math.PI * 2) * 4, h = 30 + Math.min(i, 8) * 5;
+      L(b, 128, 172, 128 + sway, 172 - h, 3); E(b, 118 + sway / 2, 172 - h / 2, 8, 3); E(b, 139 + sway / 2, 172 - h / 2 - 6, 8, 3);
+      for (let k = 0; k < 6; k++) { const an = k * Math.PI / 3 + t * Math.PI * 2; E(b, 128 + sway + Math.cos(an) * 8, 172 - h - 4 + Math.sin(an) * 8, 5, 5, 1, 1); }
+      E(b, 128 + sway, 172 - h - 4, 4, 4);
+      for (const px of [40, 216]) { const w = 6 + ((i + (px > 100 ? 6 : 0)) % 12) * 1.5; L(b, px - w, 180, px + w, 180, 1); }
+    }),
+  ];
+  size = keepSize; pat = keepPat; return EX;
+}
+
+// ---- buttons and keys ----
+SIZES.forEach(s => { const b = document.createElement('button'); b.className = 'dot'; b.title = 'Size ' + s; b.innerHTML = `<i style="width:${s * 2 + 2}px;height:${s * 2 + 2}px"></i>`; b.onclick = () => { size = s; refresh(); }; $('sizes').appendChild(b); });
+['Solid', 'Checks', 'Dots', 'Stripes'].forEach((n, i) => {
+  const b = document.createElement('button'), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 4;
+  g.fillStyle = '#2a211c'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (PATS[i](x, y)) g.fillRect(x, y, 1, 1);
+  b.className = 'pat'; b.title = n; b.style.backgroundImage = `url(${c.toDataURL()})`; b.style.backgroundSize = '8px 8px'; b.style.imageRendering = 'pixelated';
+  b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
+});
+INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
+const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.' };
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
+document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
+const on = (id, f) => $(id).onclick = f;
+on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
+on('clear', () => { snap(); doc.pages[cur].l[layer].fill(0); changed(); });
+on('onion', () => { onion = !onion; say(onion ? 'Ghost on: the page before shows faintly, to draw the next step over.' : 'Ghost off.'); refresh(); });
+on('dark', () => { doc.paper ^= 1; changed(true); });
+on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
+on('prev', () => { stop(); go(cur - 1); });
+on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()); else go(cur + 1); });
+on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
+$('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
+on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
+on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
+on('del', () => { stop(); if (doc.pages.length < 2 || !confirm('Remove page ' + (cur + 1) + '? This cannot be undone.')) return; doc.pages.splice(cur, 1); cur = Math.min(cur, doc.pages.length - 1); structural(); });
+on('new', () => openBook(newBook()));
+on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
+on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
+on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
+const fileName = () => (doc.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
+on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
+on('gif', () => { download(fileName() + '.gif', new Blob([gif(2)], { type: 'image/gif' })); say('GIF made: ' + doc.pages.length + ' pages at ' + FPS[doc.speed] + ' a second.'); });
+on('open', () => $('file').click());
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const b = fromFile(t); saveNow(); keep(b); openBook(b); say('Opened ' + f.name + '.'); }).catch(err => { const m = 'Could not open that file (' + err.message + '). Nothing was changed.'; if (document.body.dataset.screen === 'editor') say(m); else alert(m); }); e.target.value = ''; };
+addEventListener('keydown', e => {
+  if (document.body.dataset.screen !== 'editor' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
+  const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+  const map = { arrowleft: 'prev', arrowright: 'next', home: 'first', end: 'last', ' ': 'play', n: 'add', d: 'dup', o: 'onion' };
+  if (c && k === 'z') $(e.shiftKey ? 'redo' : 'undo').click(); else if (c && k === 'y') $('redo').click();
+  else if (c) return;
+  else if (map[k]) $(map[k]).click();
+  else if ('pefm'.includes(k) && k.length === 1) document.querySelector(`[data-tool=${{ p: 'pen', e: 'erase', f: 'fill', m: 'move' }[k]}]`).click();
+  else if (k === '1' || k === '2') document.querySelector(`[data-layer="${+k - 1}"]`).click();
+  else return;
+  e.preventDefault();
+});
+addEventListener('resize', fit); addEventListener('pagehide', saveNow);
+{ const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
+
+// ---- self-check: index.html?selftest writes PASS or FAIL and a sample GIF into the page ----
+function selftest() {
+  const t = [], ok = (n, c) => t.push((c ? 'ok   ' : 'FAIL ') + n), a = new Uint8Array(N);
+  size = 1; pat = 0; line(a, 10, 10, 60, 10, 1); line(a, 60, 10, 60, 50, 1); line(a, 60, 50, 10, 50, 1); line(a, 10, 50, 10, 10, 1);
+  const edge = a.reduce((s, v) => s + v, 0); fill(a, 30, 30); const inside = a.reduce((s, v) => s + v, 0);
+  ok('box outline has 180 pixels', edge === 180); ok('fill stays inside the box (51 x 41)', inside === 51 * 41 && !a[0]);
+  ok('pack and unpack give the same page', unpack(pack(a)).every((v, i) => v === a[i]));
+  ok('move by (5,3) carries a corner', shifted(a, 5, 3)[13 * W + 15] === 1 && shifted(a, 5, 3)[10 * W + 10] === 0);
+  doc = { id: 't', name: 'Test', paper: 0, speed: 5, loop: true, pages: [0, 1, 2].map(i => { const p = blankPage(); p.l[0] = shifted(a, i * 40, i * 20); size = 8; pat = 1; line(p.l[1], 0, 180, 255, 180 - i * 30, 1); p.c = [i, (i + 1) % 3]; return p; }) };
+  const back = fromFile(toFile()); ok('file round trip keeps the name, 3 pages and their inks', back.name === 'Test' && back.id !== 't' && back.pages.length === 3 && back.pages[2].c[0] === 2 && back.pages[1].l[0].every((v, i) => v === doc.pages[1].l[0][i]));
+  let bad = false; try { fromFile('{"hopbook":1,"w":256,"h":192,"pages":[{"l":["AA","AA"],"c":[0,1]}]}'); } catch (e) { bad = true; } ok('a damaged file is refused', bad);
+  const ex = examples(), ink = pg => pg.l[0].some(v => v) || pg.l[1].some(v => v);
+  ok('five examples, each 12 pages or more with something on every page', ex.length === 5 && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
+  ok('making the examples leaves the brush alone', size === 8 && pat === 1);
+  const c = copyOf(ex[0], 'Mine'); c.pages[0].l[0].fill(1); ok('a copy of an example does not change the example', c.id !== ex[0].id && !ex[0].pages[0].l[0].every(v => v));
+  const gifs = [doc, ...ex].map(b => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); });
+  document.body.innerHTML = `<pre id="selftest">${t.some(x => x.startsWith('FAIL')) ? 'FAIL' : 'PASS'}\n${t.join('\n')}\n${gifs.join('\n')}</pre>`;
+}
+if (location.search === '?selftest') selftest();
+else { screen('splash'); openDb(() => { if (document.body.dataset.screen === 'splash') screen('splash'); }); }   // the title page shows at once; "carry on" appears when the saved books are read
