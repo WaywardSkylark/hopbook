@@ -43,6 +43,32 @@ function shifted(src, dx, dy) {
   for (let y = 0; y < H; y++) { const sy = y - dy; if (sy < 0 || sy >= H) continue; for (let x = 0; x < W; x++) { const sx = x - dx; if (sx >= 0 && sx < W) out[y * W + x] = src[sy * W + sx]; } }
   return out;
 }
+// Shift keeps a line to 45 degree steps and a box or oval square; the drag still starts at its corner.
+function constrain(x0, y0, x1, y1, kind, shift) {
+  if (!shift) return [x1, y1];
+  const dx = x1 - x0, dy = y1 - y0;
+  if (kind === 'line') {
+    const len = Math.hypot(dx, dy), an = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    return [Math.round(x0 + Math.cos(an) * len), Math.round(y0 + Math.sin(an) * len)];
+  }
+  const m = Math.max(Math.abs(dx), Math.abs(dy)), sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+  return [x0 + sx * m, y0 + sy * m];
+}
+function shape(a, x0, y0, x1, y1, kind, shift) {
+  [x1, y1] = constrain(x0, y0, x1, y1, kind, shift);
+  if (kind === 'line') return line(a, x0, y0, x1, y1, 1);
+  const l = Math.min(x0, x1), r = Math.max(x0, x1), t = Math.min(y0, y1), b = Math.max(y0, y1);
+  if (kind === 'box') {
+    line(a, l, t, r, t, 1); line(a, r, t, r, b, 1); line(a, r, b, l, b, 1); line(a, l, b, l, t, 1);
+    return;
+  }
+  const cx = (l + r) / 2, cy = (t + b) / 2, rx = (r - l) / 2, ry = (b - t) / 2;
+  const steps = Math.max(12, Math.ceil(Math.PI * (rx + ry))); let px = cx + rx, py = cy;
+  for (let i = 1; i <= steps; i++) {
+    const an = i / steps * Math.PI * 2, nx = cx + Math.cos(an) * rx, ny = cy + Math.sin(an) * ry;
+    line(a, Math.round(px), Math.round(py), Math.round(nx), Math.round(ny), 1); px = nx; py = ny;
+  }
+}
 // one page as palette indices (front layer over back layer over paper)
 function indices(p, ghost) {
   const out = new Uint8Array(N), a = p.l[0], b = p.l[1], ca = p.c[0] + 1, cb = p.c[1] + 1;
@@ -131,12 +157,15 @@ function fit() {
 
 // ---- pointer ----
 let stroke = null;
+const SHAPES = ['line', 'box', 'oval'];
 const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * W / r.width), Math.floor((e.clientY - r.top) * H / r.height)]; };
 cv.addEventListener('pointerdown', e => {
   if (e.button > 0) return;
-  stop(); cv.setPointerCapture(e.pointerId); snap();
+  stop(); cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
-  if (tool === 'fill') { if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
+  if (tool === 'fill') { snap(); if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
+  snap();
+  if (SHAPES.includes(tool)) { stroke = { x0: x, y0: y, x, y, src: a.slice(), shape: tool }; shape(a, x, y, x, y, tool, false); draw(); return; }
   stroke = { x, y, x0: x, y0: y, src: tool === 'move' ? a.slice() : null };
   if (tool !== 'move') stamp(a, x, y, tool === 'pen' ? 1 : 0);
   draw();
@@ -144,11 +173,16 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (!stroke) return;
   const [x, y] = at(e), p = doc.pages[cur];
-  if (tool === 'move') p.l[layer] = shifted(stroke.src, x - stroke.x0, y - stroke.y0);
+  if (stroke.shape) { p.l[layer].set(stroke.src); shape(p.l[layer], stroke.x0, stroke.y0, x, y, stroke.shape, e.shiftKey); }
+  else if (tool === 'move') p.l[layer] = shifted(stroke.src, x - stroke.x0, y - stroke.y0);
   else line(p.l[layer], stroke.x, stroke.y, x, y, tool === 'pen' ? 1 : 0);
   stroke.x = x; stroke.y = y; draw();
 });
-const endStroke = () => { if (stroke) { stroke = null; changed(); } };
+const endStroke = e => {
+  if (!stroke) return;
+  if (stroke.shape) { const a = doc.pages[cur].l[layer]; a.set(stroke.src); shape(a, stroke.x0, stroke.y0, stroke.x, stroke.y, stroke.shape, e.shiftKey); }
+  stroke = null; changed();
+};
 cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
 
 // ---- playing ----
@@ -325,7 +359,8 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
   b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
 });
 INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
-const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.' };
+const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.',
+  line: 'Line: drag from one end to the other. Hold Shift for 45 degree steps.', box: 'Box: drag from one corner to the opposite one. Hold Shift for a square.', oval: 'Oval: drag inside its box. Hold Shift for a circle.' };
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
@@ -380,6 +415,19 @@ function selftest() {
   ok('five examples, each 12 pages or more with something on every page', ex.length === 5 && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
   ok('making the examples leaves the brush alone', size === 8 && pat === 1);
   const c = copyOf(ex[0], 'Mine'); c.pages[0].l[0].fill(1); ok('a copy of an example does not change the example', c.id !== ex[0].id && !ex[0].pages[0].l[0].every(v => v));
+  size = 1; pat = 0;
+  const sl = new Uint8Array(N); shape(sl, 10, 10, 60, 10, 'line', false);
+  ok('line tool draws a straight line of 51 pixels', sl.reduce((s, v) => s + v, 0) === 51 && sl[10 * W + 10] && sl[10 * W + 60]);
+  const sb = new Uint8Array(N); shape(sb, 10, 10, 60, 50, 'box', false);
+  ok('box tool draws the same 180 pixel outline', sb.reduce((s, v) => s + v, 0) === 180 && !sb[30 * W + 30]);
+  const so = new Uint8Array(N), set = (a, x, y) => a[y * W + x] === 1; shape(so, 10, 10, 60, 50, 'oval', false);
+  ok('oval tool draws a hollow outline touching all four sides', set(so, 60, 30) && set(so, 35, 50) && set(so, 10, 30) && set(so, 35, 10) && !set(so, 35, 30));
+  const [sx, sy] = constrain(10, 10, 60, 40, 'line', true), [bx, by] = constrain(10, 10, 60, 30, 'box', true), [ox, oy] = constrain(10, 10, 10, 50, 'oval', true);
+  ok('Shift snaps a line to 45 degrees and a box or oval square', Math.abs(sx - 10) === Math.abs(sy - 10) && Math.abs(bx - 10) === Math.abs(by - 10) && Math.abs(ox - 10) === Math.abs(oy - 10));
+  size = 3; pat = 1; const sp = new Uint8Array(N); shape(sp, 10, 10, 40, 10, 'line', false); const spc = sp.reduce((s, v) => s + v, 0);
+  let patterned = true; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sp[y * W + x] && (x + y) % 2) patterned = false;
+  ok('shapes use the current size and pattern', spc > 30 && spc < 99 && patterned);
+  size = 1; pat = 0;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
