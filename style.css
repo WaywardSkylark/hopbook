@@ -40,10 +40,11 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 #speed { width: 130px; accent-color: var(--meadow); }
 #hold { width: 104px; accent-color: var(--meadow); }
 #strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; height: 74px; }
-#strip canvas { flex: none; height: 54px; width: 72px; border: 3px solid var(--deep); border-radius: 8px; background: var(--cream); image-rendering: pixelated; cursor: pointer; opacity: .8; }
+#strip canvas { flex: none; height: 54px; width: 72px; border: 3px solid var(--deep); border-radius: 8px; background: var(--cream); image-rendering: pixelated; cursor: grab; opacity: .8; touch-action: none; }
 #strip canvas.cur { border-color: var(--carrot); opacity: 1; transform: translateY(-3px); }
 #strip canvas.dragging { opacity: .35; }
 #strip canvas.drop { border-color: var(--carrot); }
+#strip canvas.pressing { border-color: var(--meadow); }
 #pagemenu { position: relative; }
 #pagemenu summary { list-style: none; cursor: pointer; background: var(--cream); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 12px; padding: 6px 8px; }
 #pagemenu summary::-webkit-details-marker { display: none; }

@@ -237,14 +237,16 @@ function deleteSel() {
 }
 function inSel(x, y) { return selActive() && x >= sel.x && y >= sel.y && x < sel.x + sel.w && y < sel.y + sel.h; }
 function beginSelect(x, y) {
+  const before = sel;
   if (inSel(x, y)) {
+    const a = doc.pages[cur].l[layer], base = a.slice(), d = regionData(a, sel.x, sel.y, sel.w, sel.h);
+    const redo = redoS.slice();
     snap();
-    const a = doc.pages[cur].l[layer], d = regionData(a, sel.x, sel.y, sel.w, sel.h);
     clearBox(a, sel.x, sel.y, sel.w, sel.h);
     const src = a.slice();
-    selecting = { type: 'move', d, src, w: sel.w, h: sel.h, x0: sel.x, y0: sel.y, ox: x, oy: y };
+    selecting = { type: 'move', d, src, base, page: cur, layer, hist: undoS.length, redo, w: sel.w, h: sel.h, x0: sel.x, y0: sel.y, ox: x, oy: y };
   } else {
-    sel = null; selecting = { type: 'box', x0: clampX(x), y0: clampY(y), x1: clampX(x), y1: clampY(y) };
+    sel = null; selecting = { type: 'box', selBefore: before, x0: clampX(x), y0: clampY(y), x1: clampX(x), y1: clampY(y) };
   }
   draw();
 }
@@ -454,7 +456,7 @@ function androidBack() {
 window.androidBack = androidBack;
 
 // ---- screen ----
-let thumbs = [], dragPage = null, gallerySort = 'newest', galleryQuery = '';
+let thumbs = [], thumbPress = null, gallerySort = 'newest', galleryQuery = '';
 function thumb(i) {
   const c = thumbs[i]; if (!c) return;
   paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden));
@@ -469,12 +471,31 @@ function rebuildStrip() {
   const s = $('strip'); s.textContent = ''; thumbs = [];
   doc.pages.forEach((p, i) => {
     const c = document.createElement('canvas'); c.width = W; c.height = H; c.im = c.getContext('2d').createImageData(W, H); c.title = 'Page ' + (i + 1) + ' (drag to move)';
-    c.draggable = true; c.onclick = () => { stop(); go(i); };
-    c.ondragstart = e => { dragPage = i; c.classList.add('dragging'); e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; };
-    c.ondragend = () => { c.classList.remove('dragging'); document.querySelectorAll('#strip canvas').forEach(x => x.classList.remove('drop')); };
-    c.ondragover = e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; c.classList.add('drop'); };
-    c.ondragleave = () => c.classList.remove('drop');
-    c.ondrop = e => { e.preventDefault(); c.classList.remove('drop'); if (dragPage === null) return; const r = c.getBoundingClientRect(); movePage(dragPage, i + (e.clientX > r.left + r.width / 2 ? 1 : 0)); dragPage = null; };
+    c.onpointerdown = e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault(); stop();
+      thumbPress = { i, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      c.setPointerCapture(e.pointerId); c.classList.add('pressing');
+    };
+    c.onpointermove = e => {
+      const t = thumbPress; if (!t || e.pointerId !== t.id) return;
+      if (!t.moved && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) { t.moved = true; c.classList.add('dragging'); }
+      if (!t.moved) return;
+      e.preventDefault();
+      const strip = $('strip'), sr = strip.getBoundingClientRect();
+      if (e.clientX < sr.left + 26) strip.scrollLeft -= 10;
+      else if (e.clientX > sr.right - 26) strip.scrollLeft += 10;
+      const at = thumbDropIndex(e.clientX, thumbs.map(x => x.getBoundingClientRect()));
+      thumbs.forEach((x, j) => x.classList.toggle('drop', j === at));
+    };
+    c.onpointerup = e => {
+      const t = thumbPress; if (!t || e.pointerId !== t.id) return;
+      thumbPress = null; c.classList.remove('pressing', 'dragging'); thumbs.forEach(x => x.classList.remove('drop'));
+      if (!t.moved) { go(t.i); return; }
+      const at = thumbDropIndex(e.clientX, thumbs.map(x => x.getBoundingClientRect()));
+      movePage(t.i, at);
+    };
+    c.onpointercancel = () => { thumbPress = null; c.classList.remove('pressing', 'dragging'); thumbs.forEach(x => x.classList.remove('drop')); };
     s.appendChild(c); thumbs.push(c); thumb(i);
   });
 }
@@ -595,11 +616,44 @@ function togglePageBar() {
   fit();
 }
 // ---- pointer ----
-let stroke = null;
+let stroke = null, gesture = null, gestureBlock = false;
 const SHAPES = ['line', 'box', 'oval'];
+const pointers = new Map();
+const twoFinger = (a, b) => ({ d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 });
+const pinchStep = (z, ratio) => ratio > 1.3 ? zoomStep(z, true) : ratio < .77 ? zoomStep(z, false) : z;
+function thumbDropIndex(x, rects) {
+  for (let i = 0; i < rects.length; i++) if (x < rects[i].left + rects[i].width / 2) return i;
+  return rects.length;
+}
+function cancelTouchStroke() {
+  if (stroke) {
+    if (stroke.base) doc.pages[stroke.page].l[stroke.layer].set(stroke.base);
+    if (stroke.hist !== undefined && undoS.length === stroke.hist) undoS.pop();
+    if (stroke.redo) redoS = stroke.redo;
+    stroke = null; draw();
+  }
+  if (selecting) {
+    const s = selecting;
+    if (s.type === 'move') {
+      if (s.base) doc.pages[s.page].l[s.layer].set(s.base);
+      if (s.hist !== undefined && undoS.length === s.hist) undoS.pop();
+      if (s.redo) redoS = s.redo;
+    } else sel = s.selBefore;
+    selecting = null; draw();
+  }
+  if (panning) { panning = null; cv.classList.remove('panning'); }
+}
+function beginPinch() {
+  cancelTouchStroke();
+  const pts = [...pointers.values()].slice(0, 2), g = twoFinger(pts[0], pts[1]);
+  gesture = { d: g.d, cx: g.cx, cy: g.cy }; gestureBlock = true;
+}
 const pagePoint = (clientX, clientY, r) => [Math.floor((clientX - r.left) * W / r.width), Math.floor((clientY - r.top) * H / r.height)];
 const at = e => pagePoint(e.clientX, e.clientY, cv.getBoundingClientRect());
 cv.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (err) {} beginPinch(); return; }
+  if (gestureBlock) return;
   if (zoom > 1 && (e.button === 1 || (e.button === 0 && spaceDown))) {
     e.preventDefault(); stop(); cv.setPointerCapture(e.pointerId);
     panning = { x: e.clientX, y: e.clientY, px: panX, py: panY }; cv.classList.add('panning');
@@ -614,13 +668,25 @@ cv.addEventListener('pointerdown', e => {
   if (tool === 'select') { beginSelect(x, y); return; }
   if (tool === 'stamp') { if (x < 0 || y < 0 || x >= W || y >= H) return; snap(); placeStamp(a, x, y); changed(); return; }
   if (tool === 'fill') { snap(); if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
+  const base = a.slice(), redo = redoS.slice();
   snap();
-  if (SHAPES.includes(tool)) { stroke = { x0: x, y0: y, x, y, src: a.slice(), shape: tool }; shape(a, x, y, x, y, tool, false); draw(); return; }
-  stroke = { x, y, x0: x, y0: y, src: tool === 'move' ? a.slice() : null };
+  const meta = { page: cur, layer, base, hist: undoS.length, redo };
+  if (SHAPES.includes(tool)) { stroke = { x0: x, y0: y, x, y, src: base, shape: tool, ...meta }; shape(a, x, y, x, y, tool, false); draw(); return; }
+  stroke = { x, y, x0: x, y0: y, src: tool === 'move' ? base : null, ...meta };
   if (tool !== 'move') stamp(a, x, y, tool === 'pen' ? 1 : 0);
   draw();
 });
 cv.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gesture && pointers.size >= 2) {
+    const pts = [...pointers.values()].slice(0, 2), now = twoFinger(pts[0], pts[1]);
+    const z = pinchStep(zoom, now.d / Math.max(1, gesture.d));
+    if (z !== zoom) { zoomTo(z, now.cx, now.cy); gesture.d = now.d; }
+    else if (zoom > 1) { panX += now.cx - gesture.cx; panY += now.cy - gesture.cy; applyZoom(); }
+    gesture.cx = now.cx; gesture.cy = now.cy;
+    e.preventDefault(); return;
+  }
+  if (gestureBlock) return;
   if (panning) { panX = panning.px + e.clientX - panning.x; panY = panning.py + e.clientY - panning.y; applyZoom(); return; }
   const [x, y] = at(e);
   if (tool === 'select') { if (selecting) moveSelect(x, y); return; }
@@ -633,6 +699,10 @@ cv.addEventListener('pointermove', e => {
   stroke.x = x; stroke.y = y; draw();
 });
 const endStroke = e => {
+  pointers.delete(e.pointerId);
+  if (gesture) { if (pointers.size < 2) gesture = null; if (pointers.size === 0) gestureBlock = false; return; }
+  if (gestureBlock) { if (pointers.size === 0) gestureBlock = false; return; }
+  if (e.type === 'pointercancel') { cancelTouchStroke(); return; }
   if (panning) { panning = null; cv.classList.remove('panning'); return; }
   if (selecting) { finishSelect(); return; }
   if (!stroke) return;
@@ -1312,7 +1382,7 @@ function selftest() {
   ok('insert before puts a new page in front of this one', doc.pages.map(p => p.mk).join() === '0,9,1,2,3' && cur === 1 && doc.pages[2].mk === 1);
   swapHistory(undoS, redoS);
   ok('insert before can be undone', doc.pages.map(p => p.mk).join() === '0,1,2,3' && cur === 1);
-  ok('thumbnails can be dragged and the page menu has reverse', thumbs.length === 4 && thumbs[0].draggable === true && $('reverse').textContent === 'Reverse all pages');
+  ok('thumbnails are dragged with pointer events and the page menu has reverse', thumbs.length === 4 && typeof thumbs[0].onpointerdown === 'function' && $('reverse').textContent === 'Reverse all pages');
   go(0); ok('move earlier is off on the first page', $('moveearlier').disabled === true && $('movelater').disabled === false);
   doc = { id: 'hold', name: 'Hold', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
   doc.pages[0].h = 3; doc.pages[1].h = 7;
@@ -1477,6 +1547,16 @@ function selftest() {
   const wideHidden = document.body.classList.contains('bar-hidden') && getComputedStyle(document.querySelector('header')).display === 'none';
   togglePageBar(); document.body.classList.remove('wide'); layoutForScreen(false);
   ok('the side layout hide tab hides the whole right column', wideHidden);
+  const tf = twoFinger({ x: 0, y: 0 }, { x: 3, y: 4 });
+  const tfr = [{ left: 0, width: 40 }, { left: 40, width: 40 }, { left: 80, width: 40 }];
+  ok('the shape tools and two-finger maths are wired', SHAPES.join() === 'line,box,oval' && pinchStep(1, 1.5) === 2);
+  ok('pinch steps the zoom and finds the two-finger centre', tf.d === 5 && tf.cx === 1.5 && tf.cy === 2 && pinchStep(1, 1.5) === 2 && pinchStep(2, 1.5) === 4 && pinchStep(4, .6) === 2 && pinchStep(1, .6) === 1);
+  ok('a dragged thumbnail knows which slot it is over', thumbDropIndex(10, tfr) === 0 && thumbDropIndex(25, tfr) === 1 && thumbDropIndex(70, tfr) === 2 && thumbDropIndex(200, tfr) === 3);
+  doc = { id: 'cancel', name: 'Cancel', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
+  cur = 0; layer = 0; undoS = []; redoS = []; const cancelBase = doc.pages[0].l[0].slice();
+  snap(); const cancelHist = undoS.length; stroke = { page: 0, layer: 0, base: cancelBase, hist: cancelHist, redo: [] };
+  doc.pages[0].l[0][5] = 1; cancelTouchStroke();
+  ok('a second finger cancels a stroke and its undo step', doc.pages[0].l[0][5] === 0 && undoS.length === 0 && stroke === null);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
