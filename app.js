@@ -456,7 +456,7 @@ function androidBack() {
 window.androidBack = androidBack;
 
 // ---- screen ----
-let thumbs = [], thumbPress = null, gallerySort = 'newest', galleryQuery = '';
+let thumbs = [], thumbDrag = null, thumbScrollRaf = 0, gallerySort = 'newest', galleryQuery = '';
 function thumb(i) {
   const c = thumbs[i]; if (!c) return;
   paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden));
@@ -474,28 +474,40 @@ function rebuildStrip() {
     c.onpointerdown = e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault(); stop();
-      thumbPress = { i, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      thumbDrag = { i, id: e.pointerId, type: e.pointerType, el: c, x: e.clientX, y: e.clientY, lastX: e.clientX, startScroll: $('strip').scrollLeft, pressed: true, held: false, dragging: false, scrolling: false, hold: 0, dropAt: i };
       c.setPointerCapture(e.pointerId); c.classList.add('pressing');
+      if (e.pointerType === 'touch' && !readOnly) thumbDrag.hold = setTimeout(() => {
+        const t = thumbDrag; if (!t || !t.pressed || t.scrolling) return;
+        t.held = true; startThumbDrag(t);
+      }, 350);
     };
     c.onpointermove = e => {
-      const t = thumbPress; if (!t || e.pointerId !== t.id) return;
-      if (!t.moved && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 8) { t.moved = true; c.classList.add('dragging'); }
-      if (!t.moved) return;
-      e.preventDefault();
-      const strip = $('strip'), sr = strip.getBoundingClientRect();
-      if (e.clientX < sr.left + 26) strip.scrollLeft -= 10;
-      else if (e.clientX > sr.right - 26) strip.scrollLeft += 10;
-      const at = thumbDropIndex(e.clientX, thumbs.map(x => x.getBoundingClientRect()));
-      thumbs.forEach((x, j) => x.classList.toggle('drop', j === at));
+      const t = thumbDrag; if (!t || e.pointerId !== t.id) return;
+      t.lastX = e.clientX;
+      const dx = e.clientX - t.x, dy = e.clientY - t.y;
+      if (!t.dragging) {
+        if (thumbCanDrag(t.type, dx, dy, t.held, readOnly)) startThumbDrag(t);
+        else if (thumbScrolls(t.type, dx, dy, t.held)) {
+          t.scrolling = true; clearTimeout(t.hold); c.classList.remove('pressing');
+          $('strip').scrollLeft = t.startScroll - dx;
+          e.preventDefault(); return;
+        }
+      }
+      if (t.dragging) { e.preventDefault(); updateThumbDrop(); }
     };
     c.onpointerup = e => {
-      const t = thumbPress; if (!t || e.pointerId !== t.id) return;
-      thumbPress = null; c.classList.remove('pressing', 'dragging'); thumbs.forEach(x => x.classList.remove('drop'));
-      if (!t.moved) { go(t.i); return; }
-      const at = thumbDropIndex(e.clientX, thumbs.map(x => x.getBoundingClientRect()));
-      movePage(t.i, at);
+      const t = thumbDrag; if (!t || e.pointerId !== t.id) return;
+      clearTimeout(t.hold);
+      if (t.dragging) {
+        const at = thumbDropIndex(e.clientX, thumbs.map(x => x.getBoundingClientRect()));
+        endThumbDrag(true);
+        if (at !== t.i && at !== t.i + 1) movePage(t.i, at); else go(t.i);
+        return;
+      }
+      const scrolled = t.scrolling; endThumbDrag(scrolled);
+      if (!scrolled) go(t.i);
     };
-    c.onpointercancel = () => { thumbPress = null; c.classList.remove('pressing', 'dragging'); thumbs.forEach(x => x.classList.remove('drop')); };
+    c.onpointercancel = () => cancelThumbDrag();
     s.appendChild(c); thumbs.push(c); thumb(i);
   });
 }
@@ -625,6 +637,54 @@ const pinchStep = (z, ratio) => ratio > 1.3 ? zoomStep(z, true) : ratio < .77 ? 
 function thumbDropIndex(x, rects) {
   for (let i = 0; i < rects.length; i++) if (x < rects[i].left + rects[i].width / 2) return i;
   return rects.length;
+}
+function thumbCanDrag(pointerType, dx, dy, held, locked) {
+  if (locked) return false;
+  if (pointerType === 'touch') return !!held;
+  return Math.hypot(dx, dy) >= 6;
+}
+function thumbScrolls(pointerType, dx, dy, held) {
+  return pointerType === 'touch' && !held && Math.hypot(dx, dy) > 8;
+}
+function clearThumbMarker() { thumbs.forEach(x => x.classList.remove('drop-left', 'drop-right')); }
+function thumbMarker(at) {
+  clearThumbMarker();
+  if (!thumbs.length) return;
+  if (at <= 0) thumbs[0].classList.add('drop-left');
+  else if (at >= thumbs.length) thumbs[thumbs.length - 1].classList.add('drop-right');
+  else thumbs[at].classList.add('drop-left');
+}
+function updateThumbDrop() {
+  const t = thumbDrag; if (!t || !t.dragging) return;
+  t.dropAt = thumbDropIndex(t.lastX, thumbs.map(x => x.getBoundingClientRect()));
+  thumbMarker(t.dropAt);
+}
+function thumbAutoScroll() {
+  thumbScrollRaf = 0;
+  const t = thumbDrag; if (!t || !t.dragging) return;
+  const s = $('strip'), r = s.getBoundingClientRect();
+  if (t.lastX < r.left + 30) s.scrollLeft -= 10;
+  else if (t.lastX > r.right - 30) s.scrollLeft += 10;
+  updateThumbDrop();
+  thumbScrollRaf = requestAnimationFrame(thumbAutoScroll);
+}
+function startThumbDrag(t) {
+  if (!t || t.dragging) return;
+  t.dragging = true; clearTimeout(t.hold); t.el.classList.add('dragging'); updateThumbDrop();
+  if (!thumbScrollRaf) thumbScrollRaf = requestAnimationFrame(thumbAutoScroll);
+}
+function endThumbDrag(keepScroll) {
+  const t = thumbDrag; if (!t) return;
+  clearTimeout(t.hold);
+  if (thumbScrollRaf) { cancelAnimationFrame(thumbScrollRaf); thumbScrollRaf = 0; }
+  t.el.classList.remove('pressing', 'dragging'); clearThumbMarker();
+  if (!keepScroll) $('strip').scrollLeft = t.startScroll;
+  thumbDrag = null;
+}
+function cancelThumbDrag() {
+  const t = thumbDrag; if (!t) return;
+  const restore = !t.scrolling;
+  endThumbDrag(!restore);
 }
 function cancelTouchStroke() {
   if (stroke) {
@@ -1218,6 +1278,7 @@ addEventListener('keydown', e => {
   if (c && k === 'z') $(e.shiftKey ? 'redo' : 'undo').click(); else if (c && k === 'y') $('redo').click();
   else if (c && k === 'c') copySel(); else if (c && k === 'x') cutSel(); else if (c && k === 'v') pasteSel();
   else if (c) return;
+  else if (k === 'escape' && thumbDrag) cancelThumbDrag();
   else if (k === 'escape') dropSel();
   else if ((k === 'delete' || k === 'backspace') && selActive()) deleteSel();
   else if (k === ',' || k === '.') stepPage(k === '.' ? 1 : -1);
@@ -1228,7 +1289,7 @@ addEventListener('keydown', e => {
   e.preventDefault();
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('panready'); } });
-addEventListener('blur', () => { spaceDown = false; panning = null; pointers.clear(); gesture = null; gestureBlock = false; thumbPress = null; cv.classList.remove('panready', 'panning'); if (stroke || selecting) cancelTouchStroke(); });
+addEventListener('blur', () => { spaceDown = false; panning = null; pointers.clear(); gesture = null; gestureBlock = false; if (thumbDrag) cancelThumbDrag(); cv.classList.remove('panready', 'panning'); if (stroke || selecting) cancelTouchStroke(); });
 addEventListener('resize', () => layoutForScreen()); mobileQuery.addEventListener('change', () => layoutForScreen()); addEventListener('pagehide', saveNow);
 { const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
 
@@ -1561,6 +1622,10 @@ function selftest() {
   ok('the shape tools and two-finger maths are wired', SHAPES.join() === 'line,box,oval' && pinchStep(1, 1.5) === 2);
   ok('pinch steps the zoom and finds the two-finger centre', tf.d === 5 && tf.cx === 1.5 && tf.cy === 2 && pinchStep(1, 1.5) === 2 && pinchStep(2, 1.5) === 4 && pinchStep(4, .6) === 2 && pinchStep(1, .6) === 1);
   ok('a dragged thumbnail knows which slot it is over', thumbDropIndex(10, tfr) === 0 && thumbDropIndex(25, tfr) === 1 && thumbDropIndex(70, tfr) === 2 && thumbDropIndex(200, tfr) === 3);
+  ok('mouse drag needs 6 px, a finger needs the hold, locked pages stay put', !thumbCanDrag('mouse', 5, 0, false, false) && thumbCanDrag('mouse', 6, 0, false, false) && !thumbCanDrag('touch', 20, 0, false, false) && thumbCanDrag('touch', 0, 0, true, false) && !thumbCanDrag('mouse', 20, 0, false, true));
+  ok('a quick finger swipe scrolls instead of dragging', thumbScrolls('touch', 9, 0, false) && !thumbScrolls('touch', 9, 0, true) && !thumbScrolls('mouse', 9, 0, false));
+  const keepThumbs = thumbs; thumbs = [0, 1, 2].map(() => document.createElement('canvas'));
+  thumbMarker(1); ok('the drop marker sits at the chosen gap', thumbs[1].classList.contains('drop-left') && !thumbs[0].classList.contains('drop-left')); clearThumbMarker(); thumbs = keepThumbs;
   doc = { id: 'cancel', name: 'Cancel', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
   cur = 0; layer = 0; undoS = []; redoS = []; const cancelBase = doc.pages[0].l[0].slice();
   snap(); const cancelHist = undoS.length; stroke = { page: 0, layer: 0, base: cancelBase, hist: cancelHist, redo: [] };
