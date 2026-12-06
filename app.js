@@ -496,7 +496,15 @@ function refresh() {
   ['clear', 'dark', 'add', 'addbefore', 'dup', 'reverse', 'loop', 'pingpong', 'hold', 'snd0', 'snd1', 'snd2', 'record', 'swap', 'lnext', 'title'].forEach(id => { $(id).disabled = readOnly; });
   $('snd0').disabled = readOnly; $('snd1').disabled = readOnly; $('snd2').disabled = readOnly;
   $('zoom').textContent = 'Zoom ' + zoom + 'x'; $('zoom').classList.toggle('on', zoom > 1);
-  $('hide0').textContent = (hidden[0] ? 'Show' : 'Hide') + ' front'; $('hide1').textContent = (hidden[1] ? 'Show' : 'Hide') + ' back';
+  // the layer menu: each layer as a row with its own picture, ink and hide switch, front on top
+  [0, 1].forEach(i => {
+    const p = doc.pages[cur], c = $('lprev' + i), k = $('link' + i);
+    if (!c.im) c.im = c.getContext('2d').createImageData(W, H);
+    paint(c.getContext('2d'), c.im, indices({ l: [p.l[i], p.l[i]], c: [p.c[i], p.c[i]] }));
+    k.style.background = `rgb(${PAL[doc.paper][p.c[i] + 1]})`; k.disabled = readOnly;
+    $('hide' + i).textContent = hidden[i] ? 'Show' : 'Hide'; $('hide' + i).setAttribute('aria-label', (hidden[i] ? 'Show ' : 'Hide ') + layerName(i) + ' layer');
+    c.parentElement.parentElement.classList.toggle('off', hidden[i]);
+  });
   $('hide0').classList.toggle('on', hidden[0]); $('hide1').classList.toggle('on', hidden[1]); $('merge').disabled = readOnly || layer === 1;
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
@@ -1015,6 +1023,11 @@ const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
 on('zoom', () => setZoom(zoom === 1 ? 2 : zoom === 2 ? 4 : 1));
 on('hide0', () => toggleHidden(0)); on('hide1', () => toggleHidden(1));
+[0, 1].forEach(i => on('link' + i, () => {
+  if (!needShown(i)) return;
+  snap(); const p = doc.pages[cur]; p.c[i] = (p.c[i] + 1) % INKNAMES.length; changed();
+  say('The ' + layerName(i) + ' layer is now ' + INKNAMES[p.c[i]].toLowerCase() + ' on this page.');
+}));
 on('swap', swapLayers); on('merge', mergeLayer); on('lnext', copyLayerToNext);
 on('clear', () => { if (!needShown(layer)) return; snap(); doc.pages[cur].l[layer].fill(0); changed(); });
 on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
@@ -1406,6 +1419,9 @@ function selftest() {
   ok('a phone moves the panels into a tools drawer', document.body.classList.contains('mobile') && toolsPanel.parentElement.id === 'drawerscroll' && document.body.classList.contains('drawer-open') && $('drawertoggle').getAttribute('aria-expanded') === 'true');
   toggleDrawer(); layoutForScreen(false);
   ok('leaving the phone layout puts the panels back and keeps move buttons', !document.body.classList.contains('mobile') && toolsPanel.parentElement.tagName === 'MAIN' && !!$('moveearlier') && !!$('movelater') && !!$('drawerclose'));
+  doc = { id: 'lm', name: 'Layer menu', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; readOnly = false; hidden = [false, false]; undoS = []; redoS = []; refresh();
+  $('link1').click(); const stepped = doc.pages[0].c[1]; swapHistory(undoS, redoS);
+  ok('the layer menu steps a layer to its next ink, and undo puts it back', stepped === 2 && doc.pages[0].c[1] === 1 && $('hide0').textContent === 'Hide');
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];

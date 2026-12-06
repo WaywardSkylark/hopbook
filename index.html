@@ -146,10 +146,10 @@
   <div id="stage"><canvas id="paper" width="256" height="192" aria-label="Drawing page"></canvas></div>
   <section class="panel" aria-label="Layers">
     <h2>Layer</h2>
-    <div class="row"><button data-layer="0" title="Front layer (1)">Front</button><button data-layer="1" title="Back layer (2)">Back</button></div>
-    <div class="row"><button id="hide0" title="Show or hide the front layer">Hide front</button><button id="hide1" title="Show or hide the back layer">Hide back</button></div>
-    <div class="row"><button id="swap" title="Swap the front and back layers on this page">Swap layers</button><button id="merge" title="Join the front layer into the back layer">Merge down</button></div>
-    <div class="row"><button id="lnext" title="Copy this layer onto the next page">Copy to next</button></div>
+    <div class="lrow"><button data-layer="0" title="Draw on the front layer (1)"><canvas id="lprev0" width="256" height="192"></canvas><span>Front</span></button><button id="link0" class="chip" title="Next ink for the front layer" aria-label="Next ink for the front layer"></button><button id="hide0" title="Show or hide the front layer">Hide</button></div>
+    <div class="row lmid"><button id="swap" title="Swap the front and back layers on this page">Swap</button><button id="merge" title="Join the front layer into the back layer">Merge</button></div>
+    <div class="lrow"><button data-layer="1" title="Draw on the back layer (2)"><canvas id="lprev1" width="256" height="192"></canvas><span>Back</span></button><button id="link1" class="chip" title="Next ink for the back layer" aria-label="Next ink for the back layer"></button><button id="hide1" title="Show or hide the back layer">Hide</button></div>
+    <div class="row"><button id="lnext" title="Copy this layer onto the next page">Copy to next page</button></div>
     <h2>Ink for this layer</h2>
     <div class="row" id="inks"></div>
     <h2>Page sound</h2>

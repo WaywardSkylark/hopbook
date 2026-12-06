@@ -148,3 +148,11 @@ body.mobile #drawerscroll .panel { width: auto; min-width: 0; max-height: none; 
 .dot { width: 28px; height: 28px; }
 #hold { width: 96px; }
 #tracelevel { width: 84px; }
+/* the layer menu: two stacked rows, front on top, each with its picture, ink chip and hide switch */
+.lrow { display: flex; gap: 5px; align-items: stretch; }
+.lrow > button[data-layer] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px; text-align: left; }
+.lrow canvas { width: 48px; height: 36px; flex: none; border: 2px solid var(--line); border-radius: 5px; image-rendering: pixelated; }
+.lrow.off canvas { opacity: .3; }
+.lrow .chip { width: 22px; flex: none; padding: 0; border-color: var(--deep); }
+.lmid { padding: 0 14px; }
+body.mobile .lrow .chip { width: 40px; }
