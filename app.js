@@ -4,6 +4,18 @@ const W = 256, H = 192, N = W * H, FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], SIZES = 
 const PAL = [[[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [226, 214, 190]], [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [70, 62, 76]]];
 const INKNAMES = ['Ink', 'Berry', 'Leaf'];
 const PATS = [(x, y) => true, (x, y) => ((x + y) & 1) === 0, (x, y) => (x & 1) === 0 && (y & 1) === 0, (x, y) => (y & 1) === 0];
+// eight 8 x 8 one-bit pictures, drawn as text so they stay easy to read and change
+const STAMPS = [
+  { name: 'Carrot', rows: ['..###...', '.#####..', '#######.', '#######.', '.#####..', '..###...', '...#....', '...#....'] },
+  { name: 'Paw', rows: ['.#.#.#..', '.#.#.#..', '..#.#...', '........', '..###...', '.#####..', '#######.', '.#####..'] },
+  { name: 'Rabbit', rows: ['.#....#.', '##....##', '.#....#.', '.######.', '#.####.#', '#.#..#.#', '.######.', '..#..#..'] },
+  { name: 'Clover', rows: ['.##.##..', '#######.', '#######.', '.#####..', '..###...', '..###...', '...#....', '...#....'] },
+  { name: 'Star', rows: ['...#....', '...#....', '..###...', '#######.', '.#####..', '..###...', '.##.##..', '.#...#..'] },
+  { name: 'Heart', rows: ['.##..##.', '########', '########', '########', '.######.', '..####..', '...##...', '....#...'] },
+  { name: 'Flower', rows: ['..#.#...', '.#...#..', '..#.#...', '..###...', '###.###.', '..###...', '..#.#...', '...#....'] },
+  { name: 'Cloud', rows: ['........', '...##...', '..####..', '.######.', '########', '########', '.######.', '........'] },
+];
+const STAMPW = 8, STAMPSCALES = [1, 2, 3], STAMPSIZES = ['Small', 'Medium', 'Large'];
 const $ = id => document.getElementById(id);
 const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1] });
 const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice() });
@@ -12,7 +24,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pages: [blankPage()] });
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
-let sel = null, selecting = null, clip = null;
+let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
@@ -70,6 +82,20 @@ function shape(a, x0, y0, x1, y1, kind, shift) {
     line(a, Math.round(px), Math.round(py), Math.round(nx), Math.round(ny), 1); px = nx; py = ny;
   }
 }
+// ---- stamps: a click puts a small picture around the pointer ----
+function stampAt(a, no, x, y, sc) {
+  const rows = STAMPS[no].rows, half = Math.floor(STAMPW * sc / 2);
+  let n = 0;
+  for (let j = 0; j < STAMPW; j++) for (let i = 0; i < STAMPW; i++) {
+    if (rows[j][i] !== '#') continue;
+    for (let dy = 0; dy < sc; dy++) for (let dx = 0; dx < sc; dx++) {
+      const px = x - half + i * sc + dx, py = y - half + j * sc + dy;
+      if (px >= 0 && py >= 0 && px < W && py < H) { a[py * W + px] = 1; n++; }
+    }
+  }
+  return n;
+}
+const placeStamp = (a, x, y) => stampAt(a, stampNo, x, y, STAMPSCALES[stampScale]);
 // ---- selection: a box on the current layer, and a clipboard that outlives pages ----
 const clampX = x => Math.max(0, Math.min(W - 1, x)), clampY = y => Math.max(0, Math.min(H - 1, y));
 function rectOf(x0, y0, x1, y1) { const x = Math.min(x0, x1), y = Math.min(y0, y1); return { x, y, w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1 }; }
@@ -163,10 +189,16 @@ function drawOverlay() {
   let r = null;
   if (selecting && selecting.type === 'box') r = rectOf(selecting.x0, selecting.y0, selecting.x1, selecting.y1);
   else if (sel && sel.i === cur && sel.layer === layer) r = sel;
-  if (!r || r.w < 2 || r.h < 2) return;
-  ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = doc.paper ? '#fbf4e2' : '#2a211c'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
-  ctx.lineDashOffset = 4; ctx.strokeStyle = '#e0486e'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+  if (r && r.w >= 2 && r.h >= 2) {
+    ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = doc.paper ? '#fbf4e2' : '#2a211c'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+    ctx.lineDashOffset = 4; ctx.strokeStyle = '#e0486e'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+    ctx.restore();
+  }
+  if (tool !== 'stamp' || !hover) return;
+  const sc = STAMPSCALES[stampScale], half = Math.floor(STAMPW * sc / 2), c = PAL[doc.paper][doc.pages[cur].c[layer] + 1];
+  ctx.save(); ctx.globalAlpha = .45; ctx.fillStyle = `rgb(${c})`;
+  for (let j = 0; j < STAMPW; j++) for (let i = 0; i < STAMPW; i++) if (STAMPS[stampNo].rows[j][i] === '#') ctx.fillRect(hover.x - half + i * sc, hover.y - half + j * sc, sc, sc);
   ctx.restore();
 }
 
@@ -232,6 +264,8 @@ function refresh() {
   document.querySelectorAll('[data-layer]').forEach(b => b.classList.toggle('on', +b.dataset.layer === layer));
   [...$('sizes').children].forEach((b, i) => b.classList.toggle('on', SIZES[i] === size));
   [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
+  [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
+  [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
   [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('dark').classList.toggle('on', !!doc.paper);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
@@ -256,6 +290,7 @@ cv.addEventListener('pointerdown', e => {
   stop(); cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
   if (tool === 'select') { beginSelect(x, y); return; }
+  if (tool === 'stamp') { if (x < 0 || y < 0 || x >= W || y >= H) return; snap(); placeStamp(a, x, y); changed(); return; }
   if (tool === 'fill') { snap(); if (x >= 0 && y >= 0 && x < W && y < H) fill(a, x, y); changed(); return; }
   snap();
   if (SHAPES.includes(tool)) { stroke = { x0: x, y0: y, x, y, src: a.slice(), shape: tool }; shape(a, x, y, x, y, tool, false); draw(); return; }
@@ -266,6 +301,7 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   const [x, y] = at(e);
   if (tool === 'select') { if (selecting) moveSelect(x, y); return; }
+  if (tool === 'stamp') { hover = { x, y }; draw(); return; }
   if (!stroke) return;
   const p = doc.pages[cur];
   if (stroke.shape) { p.l[layer].set(stroke.src); shape(p.l[layer], stroke.x0, stroke.y0, x, y, stroke.shape, e.shiftKey); }
@@ -280,6 +316,7 @@ const endStroke = e => {
   stroke = null; changed();
 };
 cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
+cv.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); } });
 
 // ---- playing ----
 function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
@@ -455,9 +492,20 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
   b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
 });
 INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
+STAMPS.forEach((st, i) => {
+  const b = document.createElement('button'); b.className = 'stampbtn'; b.textContent = st.name; b.title = 'Place a ' + st.name.toLowerCase();
+  b.onclick = () => { stampNo = i; tool = 'stamp'; say('Stamp: ' + st.name + '. Click the page to place it.'); refresh(); };
+  $('stamps').appendChild(b);
+});
+STAMPSCALES.forEach((sc, i) => {
+  const b = document.createElement('button'); b.textContent = STAMPSIZES[i]; b.title = 'Stamp size: ' + STAMPSIZES[i].toLowerCase() + ' (' + STAMPW * sc + ' pixels)';
+  b.onclick = () => { stampScale = i; say('Stamp size: ' + STAMPSIZES[i].toLowerCase() + '.'); refresh(); };
+  $('stampsizes').appendChild(b);
+});
 const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', erase: 'Eraser: rub out on this layer only.', fill: 'Fill: click inside a closed outline to paint it.', move: 'Move: drag to slide this layer around the page.',
   line: 'Line: drag from one end to the other. Hold Shift for 45 degree steps.', box: 'Box: drag from one corner to the opposite one. Hold Shift for a square.', oval: 'Oval: drag inside its box. Hold Shift for a circle.',
-  select: 'Select: drag a box round part of this layer. Drag inside it to move; Ctrl+C, X and V copy, cut and paste; Esc drops it.' };
+  select: 'Select: drag a box round part of this layer. Drag inside it to move; Ctrl+C, X and V copy, cut and paste; Esc drops it.',
+  stamp: 'Stamp: pick a picture below, then click the page. The preview follows your pointer.' };
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
@@ -562,6 +610,16 @@ function selftest() {
   swapHistory(undoS, redoS);
   ok('moving a selection can be undone', fs[5 * W + 5] === 1 && fs[6 * W + 8] === 0);
   sel = null; clip = null; layer = 0;
+  const joins = STAMPS.map(x => x.rows.join(''));
+  ok('eight stamps, each an 8 x 8 one-bit picture', STAMPS.length === 8 && STAMPS.every(x => x.rows.length === 8 && x.rows.every(r => /^[.#]{8}$/.test(r)) && x.rows.join('').includes('#')) && new Set(joins).size === 8);
+  const bits = STAMPS[4].rows.join('').split('#').length - 1, sn1 = new Uint8Array(N), n1 = stampAt(sn1, 4, 128, 96, 1);
+  ok('a stamp places its whole picture at the pointer', n1 === bits && sn1.reduce((q, v) => q + v, 0) === bits && sn1[92 * W + 127] === 1);
+  const sn3 = new Uint8Array(N), n3 = stampAt(sn3, 4, 128, 96, 3);
+  ok('the three stamp sizes scale the picture', n3 === bits * 9 && sn3[84 * W + 125] === 1);
+  const se = new Uint8Array(N), ne = stampAt(se, 4, 2, 2, 1);
+  let wrapped = false; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (se[y * W + x] && (x > 5 || y > 5)) wrapped = true;
+  ok('a stamp at the edge is clipped, not wrapped', ne > 0 && ne < bits && !wrapped);
+  stampNo = 0; stampScale = 0;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
