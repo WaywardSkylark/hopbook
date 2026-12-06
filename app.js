@@ -1,9 +1,16 @@
 'use strict';
 const W = 256, H = 192, N = W * H, FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], SIZES = [1, 2, 3, 5, 8], MAXPAGES = 999;
-// colour slots, also the GIF palette: 0 paper, 1 contrast ink, 2 berry, 3 leaf, 4-6 ghost (near to far)
-const PAL = [[[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [226, 214, 190], [235, 226, 207], [243, 236, 219]],
-  [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [70, 62, 76], [58, 52, 64], [47, 41, 52]]];
-const INKNAMES = ['Ink', 'Berry', 'Leaf'];
+// colour slots: 0 paper, 1-4 inks (ink, berry, leaf, sky), 5-8 ghosts (three before, one after).
+// The GIF writer only uses slots 0-4; ghosts are never exported.
+const PAL = [
+  [[251, 244, 226], [42, 33, 28], [224, 72, 110], [52, 140, 90], [44, 102, 170], [212, 184, 151], [228, 206, 178], [241, 225, 202], [174, 201, 216]],
+  [[36, 30, 40], [251, 244, 226], [240, 110, 140], [110, 200, 140], [122, 184, 244], [138, 104, 68], [106, 82, 58], [78, 63, 49], [78, 110, 130]],
+  [[252, 228, 228], [58, 36, 42], [192, 58, 96], [46, 125, 82], [48, 92, 158], [219, 176, 151], [233, 198, 178], [244, 218, 204], [162, 188, 208]],
+  [[226, 234, 240], [32, 44, 54], [184, 64, 98], [40, 118, 86], [38, 86, 150], [202, 172, 140], [217, 194, 170], [235, 218, 201], [138, 166, 190]],
+];
+const PAPERNAMES = ['Cream', 'Night', 'Pink', 'Blue-grey'];
+const INKNAMES = ['Ink', 'Berry', 'Leaf', 'Sky'];
+const darkPaper = p => { const c = PAL[p][0]; return .299 * c[0] + .587 * c[1] + .114 * c[2] < 128; };
 const PATS = [(x, y) => true, (x, y) => ((x + y) & 1) === 0, (x, y) => (x & 1) === 0 && (y & 1) === 0, (x, y) => (y & 1) === 0];
 // eight 8 x 8 one-bit pictures, drawn as text so they stay easy to read and change
 const STAMPS = [
@@ -301,7 +308,7 @@ function paint(target, im, idx, paper = doc.paper) {
 function ghostPages() {
   if (!onion || timer) return [];
   const g = [];
-  for (let k = 1; k <= ghostBack; k++) if (cur - k >= 0) g.push({ p: doc.pages[cur - k], shade: 3 + k });
+  for (let k = 1; k <= ghostBack; k++) if (cur - k >= 0) g.push({ p: doc.pages[cur - k], shade: 4 + k });
   if (ghostAhead && cur + 1 < doc.pages.length) g.push({ p: doc.pages[cur + 1], shade: 4 });
   return g;
 }
@@ -312,7 +319,7 @@ function drawOverlay() {
   else if (sel && sel.i === cur && sel.layer === layer) r = sel;
   if (r && r.w >= 2 && r.h >= 2) {
     ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = doc.paper ? '#fbf4e2' : '#2a211c'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+    ctx.strokeStyle = darkPaper(doc.paper) ? '#fbf4e2' : '#2a211c'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
     ctx.lineDashOffset = 4; ctx.strokeStyle = '#e0486e'; ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
     ctx.restore();
   }
@@ -547,7 +554,8 @@ function refresh() {
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
   [...$('textsizes').children].forEach((b, i) => b.classList.toggle('on', i === textScale));
-  $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong); $('dark').classList.toggle('on', !!doc.paper);
+  $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong);
+  [...$('papers').children].forEach((b, i) => { b.classList.toggle('on', doc.paper === i); b.disabled = readOnly; });
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
@@ -563,7 +571,7 @@ function refresh() {
   const hasSel = selActive();
   ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = readOnly || !hasSel; });
   $('sel-paste').disabled = readOnly || !clip;
-  ['clear', 'dark', 'add', 'addbefore', 'dup', 'reverse', 'loop', 'pingpong', 'hold', 'snd0', 'snd1', 'snd2', 'record', 'swap', 'lnext', 'title'].forEach(id => { $(id).disabled = readOnly; });
+  ['clear', 'add', 'addbefore', 'dup', 'reverse', 'loop', 'pingpong', 'hold', 'snd0', 'snd1', 'snd2', 'record', 'swap', 'lnext', 'title'].forEach(id => { $(id).disabled = readOnly; });
   $('snd0').disabled = readOnly; $('snd1').disabled = readOnly; $('snd2').disabled = readOnly;
   $('zoom').textContent = 'Zoom ' + zoom + 'x'; $('zoom').classList.toggle('on', zoom > 1);
   // the layer menu: each layer as a row with its own picture, ink and hide switch, front on top
@@ -986,10 +994,11 @@ function fromFile(text) {                                   // a file from outsi
   if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
   if (j.audio !== undefined && (typeof j.audio !== 'string' || !j.audio.startsWith('data:audio/'))) throw new Error('bad recorded track');
   if (j.audio !== undefined && trackTooBig(j.audio)) throw new Error('the recorded track is larger than 12 MB');
-  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
+  if (j.paper !== undefined && !(ok(j.paper) && j.paper >= 0 && j.paper < PAPERNAMES.length)) throw new Error('bad paper');
+  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper === undefined ? 0 : j.paper, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
     pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold');
       if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
-      return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
+      return { l: p.l.map(unpack), c: [0, 1].map(k => { if (!ok(p.c[k]) || p.c[k] < 0 || p.c[k] >= INKNAMES.length) throw new Error('bad ink'); return p.c[k]; }), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
 }
 function saveViaAndroid(name, dataUrl, mime) {
   if (!window.Hopbook || typeof window.Hopbook.save !== 'function') return false;
@@ -1251,7 +1260,13 @@ on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on(
 on('onion', () => { onion = !onion; say(onion ? 'Ghost on: ' + ghostBack + ' page' + (ghostBack > 1 ? 's' : '') + ' before' + (ghostAhead ? ' and the page after' : '') + ' show faintly.' : 'Ghost off.'); refresh(); });
 document.querySelectorAll('[data-ghost]').forEach(b => b.onclick = () => { ghostBack = +b.dataset.ghost; onion = true; say('Ghost ' + ghostBack + ' page' + (ghostBack > 1 ? 's' : '') + ' back.'); refresh(); });
 on('ghostafter', () => { ghostAhead = !ghostAhead; if (ghostAhead) onion = true; say(ghostAhead ? 'Also showing the page after, faintly.' : 'Not showing the page after.'); refresh(); });
-on('dark', () => { doc.paper ^= 1; changed(true); });
+
+PAPERNAMES.forEach((name, i) => {
+  const b = document.createElement('button'); b.className = 'paper'; b.textContent = name; b.title = name + ' paper for the whole book';
+  b.style.background = `rgb(${PAL[i][0]})`; b.style.color = darkPaper(i) ? '#fff' : '#2a211c';
+  b.onclick = () => { doc.paper = i; changed(true); say('Paper: ' + name + '.'); };
+  $('papers').appendChild(b);
+});
 on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
 on('prev', () => { stop(); go(cur - 1); });
 on('next', () => { stop(); if (cur === doc.pages.length - 1) { if (!readOnly) addPage(blankPage()); } else go(cur + 1); });
@@ -1464,7 +1479,7 @@ function selftest() {
   cur = 3; onion = true; ghostBack = 2; ghostAhead = true;
   doc.pages[2].l[0][0] = 1; doc.pages[1].l[0][1] = 1; doc.pages[4].l[0][2] = 1;
   const gp = ghostPages(), gi = indices(doc.pages[3], gp);
-  ok('ghost shows two pages back and the page after, further back fainter', gp.length === 3 && gp[0].p === doc.pages[2] && gp[0].shade === 4 && gp[1].p === doc.pages[1] && gp[1].shade === 5 && gp[2].p === doc.pages[4] && gi[0] === 4 && gi[1] === 5 && gi[2] === 4);
+  ok('ghost shows two pages back and the page after, further back fainter', gp.length === 3 && gp[0].p === doc.pages[2] && gp[0].shade === 5 && gp[1].p === doc.pages[1] && gp[1].shade === 6 && gp[2].p === doc.pages[4] && gi[0] === 5 && gi[1] === 6 && gi[2] === 4);
   hidden = [true, false]; const gh = indices(doc.pages[3], gp, hidden);
   ok('hiding a layer keeps it out of ghosts too', gh[0] === 0 && gh[1] === 0 && gh[2] === 0);
   hidden = [false, false]; onion = false;
@@ -1693,6 +1708,21 @@ function selftest() {
   ok('undoing an add after a later edit restores that page too', doc.pages.length === 2 && doc.pages[0].l[0][1] === 0);
   doc = { id: 'l', name: 'Limit', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; undoS = []; for (let i = 0; i < 70; i++) snap();
   ok('undo keeps at most 60 steps', undoS.length === 60);
+  ok('four papers each carry four inks and their ghost shades', PAL.length === 4 && PAL.every(p => p.length === 9) && INKNAMES.length === 4 && PAPERNAMES.length === 4 && darkPaper(1) && !darkPaper(0) && !darkPaper(2) && !darkPaper(3) && PAL[0][4][2] > PAL[0][4][0]);
+  doc = { id: 'paper', name: 'Paper', paper: 2, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; layer = 0; doc.pages[0].c = [3, 2]; doc.pages[0].l[0][8] = 1;
+  const paperBack = fromFile(toFile());
+  ok('new papers and the Sky ink survive the file round trip', paperBack.paper === 2 && paperBack.pages[0].c.join() === '3,2' && paperBack.pages[0].l[0][8] === 1);
+  const badPaper = JSON.parse(toFile()); badPaper.paper = 4; let badPaperCaught = false;
+  try { fromFile(JSON.stringify(badPaper)); } catch (e) { badPaperCaught = true; }
+  const badInk = JSON.parse(toFile()); badInk.pages[0].c[0] = 4; let badInkCaught = false;
+  try { fromFile(JSON.stringify(badInk)); } catch (e) { badInkCaught = true; }
+  ok('a wrong paper or ink value is refused', badPaperCaught && badInkCaught);
+  ok('the Book section shows four paper swatches', document.querySelectorAll('#papers button').length === 4);
+  const paperBefore = doc.paper; $('papers').children[3].click(); const paperChanged = doc.paper === 3; $('papers').children[paperBefore].click();
+  ok('a paper swatch changes the whole book', paperChanged && doc.paper === paperBefore);
+  doc.pages[0].c = [2, 1]; undoS = []; redoS = []; $('link0').click(); const skyStep = doc.pages[0].c[0] === 3;
+  swapHistory(undoS, redoS);
+  ok('the layer ink chip reaches the fourth ink and undo puts it back', INKNAMES[3] === 'Sky' && skyStep && doc.pages[0].c[0] === 2);
   const glyphsOk = Object.values(FONT).every(rows => rows.length === 7 && rows.every(r => r.length === 5 && /^[01]+$/.test(r)));
   ok('the built-in font has 5 x 7 capitals, lower case, digits and punctuation', glyphsOk && FONT.A.join() !== FONT.a.join() && !!FONT['0'] && !!FONT['?'] && textWidth('Hi', 1) === 11 && textWidth('Hi', 3) === 33);
   doc = { id: 'text', name: 'Text', paper: 0, speed: 5, loop: true, pages: [blankPage()] };

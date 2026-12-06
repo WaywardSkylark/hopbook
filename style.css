@@ -28,6 +28,8 @@ button.on { background: var(--meadow); border-color: var(--deep); color: #fff; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
 select { font: inherit; color: inherit; background: var(--cream); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; }
 button:disabled { opacity: .45; cursor: default; }
+.paper { font-size: 12px; padding: 4px 5px; }
+.paper.on { border-color: var(--deep); box-shadow: 0 0 0 3px var(--carrot); color: inherit; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row > button { flex: 1; min-width: 0; }
 .dot { width: 30px; height: 30px; flex: none !important; padding: 0; display: grid; place-items: center; }
