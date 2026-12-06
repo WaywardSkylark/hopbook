@@ -1086,7 +1086,7 @@ function screen(name) {
 }
 function openBook(b) {
   saveNow(); doc = b; readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id;
-  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; traceGray = null; tracePage = -1; screen('editor');
+  sel = null; selecting = null; hidden = [false, false]; holdSnap = false; traceGray = null; tracePage = -1; screen('editor');
   say(readOnly ? 'This book is locked: you can look, play and export it, but not change it.' : 'Draw a little on each page, then press Play and watch it hop.');
 }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
@@ -1704,6 +1704,13 @@ function selftest() {
   swapHistory(undoS, redoS); ok('placing text can be undone', textPage.reduce((q, v) => q + v, 0) === 0 && textOnce.some(v => v));
   ok('the Text tool is present with three sizes', !!document.querySelector('[data-tool=text]') && document.querySelectorAll('#textsizes button').length === 3);
   textValue = ''; textScale = 0;
+  doc = { id: 'clipA', name: 'Clip A', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
+  cur = 0; layer = 0; clip = null; sel = null; const clipA = doc.pages[0].l[0];
+  clipA[12 * W + 20] = 1; clipA[13 * W + 21] = 1; sel = { i: 0, layer: 0, x: 20, y: 12, w: 4, h: 4 }; copySel();
+  doc = { id: 'clipB', name: 'Clip B', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
+  openBook(doc); pasteSel();
+  ok('the selection clipboard survives opening another book', doc.name === 'Clip B' && doc.pages[0].l[0][12 * W + 20] === 1 && doc.pages[0].l[0][13 * W + 21] === 1 && selActive());
+  clip = null; sel = null;
   doc = keepDoc; cur = keepCur; undoS = []; redoS = [];
   const hadBridge = 'Hopbook' in window, keptBridge = window.Hopbook, sent = [];
   window.Hopbook = { save: (...args) => sent.push(args) };
