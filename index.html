@@ -110,36 +110,38 @@
 <main>
   <section class="panel" aria-label="Tools">
     <h2>Tool</h2>
-    <div class="row"><button data-tool="pen" title="Pen (P)">Pen</button><button data-tool="erase" title="Eraser (E)">Eraser</button></div>
-    <div class="row"><button data-tool="fill" title="Fill an enclosed area (F)">Fill</button><button data-tool="move" title="Slide the whole layer (M)">Move</button></div>
-    <div class="row"><button data-tool="line" title="Straight line: drag end to end; Shift for 45 degrees">Line</button><button data-tool="box" title="Box: drag corner to corner; Shift for a square">Box</button></div>
-    <div class="row"><button data-tool="oval" title="Oval: drag inside its box; Shift for a circle">Oval</button></div>
-    <div class="row"><button data-tool="select" title="Select a box on this layer (S)">Select</button><button data-tool="stamp" title="Place a small picture on the page">Stamp</button></div>
+    <div class="row"><button data-tool="pen" title="Pen (P)">Pen</button><button data-tool="erase" title="Eraser (E)">Eraser</button><button data-tool="fill" title="Fill an enclosed area (F)">Fill</button></div>
+    <div class="row"><button data-tool="move" title="Slide the whole layer (M)">Move</button><button data-tool="select" title="Select a box on this layer (S)">Select</button><button data-tool="stamp" title="Place a small picture on the page">Stamp</button></div>
+    <div class="row"><button data-tool="line" title="Straight line: drag end to end; Shift for 45 degrees">Line</button><button data-tool="box" title="Box: drag corner to corner; Shift for a square">Box</button><button data-tool="oval" title="Oval: drag inside its box; Shift for a circle">Oval</button></div>
     <h2>Size</h2>
     <div class="row" id="sizes"></div>
     <h2>Pattern</h2>
     <div class="row" id="pats"></div>
+    <div class="only" data-for="select">
+    <h2>Selection</h2>
+    <div class="row"><button id="sel-copy" title="Copy the selected box (Ctrl+C)">Copy</button><button id="sel-cut" title="Cut the selected box (Ctrl+X)">Cut</button></div>
+    <div class="row"><button id="sel-paste" title="Paste the copied box (Ctrl+V)">Paste</button><button id="sel-del" title="Delete the selected box (Delete)">Delete</button></div>
+    <div class="row"><button id="sel-flipx" title="Flip the selected box sideways">Flip sideways</button><button id="sel-flipy" title="Flip the selected box upside down">Flip upside down</button></div>
+    </div>
+    <div class="only" data-for="stamp">
+    <h2>Stamp</h2>
+    <div class="row" id="stamps"></div>
+    <div class="row" id="stampsizes"></div>
+    </div>
+    <h2>Edit</h2>
+    <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
+    <div class="row"><button id="zoom" title="Zoom the page: 1x, 2x, 4x (mouse wheel)">Zoom 1x</button><button id="clear" title="Wipe this layer on this page">Wipe layer</button></div>
+    <h2>Ghost and paper</h2>
+    <div class="row"><button id="onion" title="Show earlier pages faintly (O)">Ghost</button><button id="ghostafter" title="Also show the page after, faintly">After too</button></div>
+    <div class="row"><button data-ghost="1" title="Ghost one page back">1</button><button data-ghost="2" title="Ghost two pages back">2</button><button data-ghost="3" title="Ghost three pages back">3</button></div>
+    <div class="row"><button id="dark" title="Light or dark paper for the whole book">Light or dark paper</button></div>
+    <h2>Hold this page</h2>
+    <div class="row"><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span></div>
     <h2>Trace</h2>
     <div class="row"><button id="trace" title="Import your own picture into the back layer">Trace picture</button></div>
     <div class="row"><label for="tracelevel">Level</label><input id="tracelevel" type="range" min="0" max="255" step="1" value="128" title="Darkness level for tracing"><span id="tracen">128</span></div>
     <div class="row"><label><input id="tracedither" type="checkbox"> Dither</label></div>
     <input type="file" id="tracefile" accept="image/*">
-    <h2>Selection</h2>
-    <div class="row"><button id="sel-copy" title="Copy the selected box (Ctrl+C)">Copy</button><button id="sel-cut" title="Cut the selected box (Ctrl+X)">Cut</button></div>
-    <div class="row"><button id="sel-paste" title="Paste the copied box (Ctrl+V)">Paste</button><button id="sel-del" title="Delete the selected box (Delete)">Delete</button></div>
-    <div class="row"><button id="sel-flipx" title="Flip the selected box sideways">Flip sideways</button><button id="sel-flipy" title="Flip the selected box upside down">Flip upside down</button></div>
-    <h2>Stamp</h2>
-    <div class="row" id="stamps"></div>
-    <div class="row" id="stampsizes"></div>
-    <h2>Hold</h2>
-    <div class="row"><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span></div>
-    <h2>Page</h2>
-    <div class="row"><button id="zoom" title="Zoom the page: 1x, 2x, 4x (mouse wheel)">Zoom 1x</button></div>
-    <div class="row"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
-    <div class="row"><button id="clear" title="Wipe this layer on this page">Wipe layer</button></div>
-    <div class="row"><button id="onion" title="Show earlier pages faintly (O)">Ghost</button><button id="dark" title="Light or dark paper for the whole book">Paper</button></div>
-    <div class="row"><button data-ghost="1" title="Ghost one page back">1 back</button><button data-ghost="2" title="Ghost two pages back">2 back</button><button data-ghost="3" title="Ghost three pages back">3 back</button></div>
-    <div class="row"><button id="ghostafter" title="Also show the page after, faintly">Ghost after</button></div>
   </section>
   <div id="stage"><canvas id="paper" width="256" height="192" aria-label="Drawing page"></canvas></div>
   <section class="panel" aria-label="Layers">
@@ -151,13 +153,12 @@
     <h2>Ink for this layer</h2>
     <div class="row" id="inks"></div>
     <h2>Page sound</h2>
-    <div class="row"><button id="snd0" title="A boing when this page shows">Boing</button><button id="snd1" title="A thump when this page shows">Thump</button></div>
-    <div class="row"><button id="snd2" title="A squeak when this page shows">Squeak</button><button id="mute" title="Silence all page sounds">Mute</button></div>
+    <div class="row"><button id="snd0" title="A boing when this page shows">Boing</button><button id="snd1" title="A thump when this page shows">Thump</button><button id="snd2" title="A squeak when this page shows">Squeak</button></div>
+    <div class="row"><button id="mute" title="Silence all page sounds">Mute all sound</button></div>
     <h2>Recorded track</h2>
     <div class="row"><button id="record" title="Record from the microphone while the animation plays">Record</button><button id="removetrack" title="Remove the recorded track">Remove track</button></div>
     <h2>Book</h2>
-    <div class="row"><button id="save" title="Save the book as a file">Save file</button></div>
-    <div class="row"><button id="open" title="Open a saved book">Open file</button></div>
+    <div class="row"><button id="save" title="Save the book as a file">Save</button><button id="open" title="Open a saved book">Open</button></div>
     <div class="row"><button id="gif" title="Save the animation as a GIF">Make GIF</button><select id="gifscale" title="GIF size"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option></select><button id="video" title="Save the animation and its sound as a webm video">Make video</button></div>
     <div class="row"><button id="pagepng" title="Save the current page as a PNG">Page PNG</button><button id="sprite" title="Save all pages as one sprite sheet PNG">Sprite sheet</button></div>
     <div class="row"><button id="new" title="Start an empty book">New book</button></div>

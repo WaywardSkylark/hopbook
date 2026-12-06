@@ -1,15 +1,15 @@
 # Hopbook
 
-A flipbook animation pad with a rabbit on it. One file, no install: open `index.html` in a browser, or start
-"Hopbook" from the launcher.
+A flipbook animation pad with a rabbit on it. No install: open `index.html` in a browser, or start
+"Hopbook" from the launcher. Three files, no dependencies, works offline.
 
-- 256 x 192 pages, two layers (front and back), three inks, light or dark paper
-- pen, eraser, fill and move, five sizes, four patterns for shading
-- ghost of the page before, copy page, eight speeds, loop
-- a title page, and a gallery of your books (kept in the browser) with five examples to open a copy of
-- "Save file" / "Open file" for a copy outside the browser, "Make GIF" for sharing
+- **Draw:** 256 x 192 pages, front and back layer, three inks, light or dark paper; pen, eraser, fill, move,
+  line, box, oval, select (copy, cut, paste, flip), eight stamps, 2x and 4x zoom; trace over your own picture
+- **Animate:** ghost up to three pages back and the page after, reorder pages, hold a page for 1 to 8 beats,
+  loop or there-and-back, eight speeds
+- **Sound:** boing, thump and squeak per page, one recorded microphone track per book
+- **Keep and share:** a gallery in the browser (search, sort, duplicate, lock), five examples, back up and
+  restore everything, save and open `.json` files, export GIF, video (`.webm`), page PNG or sprite sheet
+- **Comfort:** help page with every tool and key, left-handed layout, reduced motion, a phone layout
 
-Keys: P E F M tools, 1 2 layers, Left/Right pages (Right at the end makes a page), Space play, N new page,
-D copy page, O ghost, Ctrl+Z / Ctrl+Y undo and redo.
-
-Check it: open `index.html?selftest` (prints PASS or FAIL).
+Check it: `./test.sh` (prints each check, then PASS or FAIL). The plan it was built from is in `PLAN.md`.

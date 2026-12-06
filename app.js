@@ -7,9 +7,9 @@ const INKNAMES = ['Ink', 'Berry', 'Leaf'];
 const PATS = [(x, y) => true, (x, y) => ((x + y) & 1) === 0, (x, y) => (x & 1) === 0 && (y & 1) === 0, (x, y) => (y & 1) === 0];
 // eight 8 x 8 one-bit pictures, drawn as text so they stay easy to read and change
 const STAMPS = [
-  { name: 'Carrot', rows: ['..###...', '.#####..', '#######.', '#######.', '.#####..', '..###...', '...#....', '...#....'] },
+  { name: 'Carrot', rows: ['.#.#.#..', '..###...', '.#####..', '.#####..', '..###...', '..###...', '...#....', '...#....'] },
   { name: 'Paw', rows: ['.#.#.#..', '.#.#.#..', '..#.#...', '........', '..###...', '.#####..', '#######.', '.#####..'] },
-  { name: 'Rabbit', rows: ['.#....#.', '##....##', '.#....#.', '.######.', '#.####.#', '#.#..#.#', '.######.', '..#..#..'] },
+  { name: 'Rabbit', rows: ['.##.##..', '.##.##..', '.##.##..', '#######.', '#.###.#.', '#######.', '###.###.', '.#####..'] },
   { name: 'Clover', rows: ['.##.##..', '#######.', '#######.', '.#####..', '..###...', '..###...', '...#....', '...#....'] },
   { name: 'Star', rows: ['...#....', '...#....', '..###...', '#######.', '.#####..', '..###...', '.##.##..', '.#...#..'] },
   { name: 'Heart', rows: ['.##..##.', '########', '########', '########', '.######.', '..####..', '...##...', '....#...'] },
@@ -346,6 +346,7 @@ function removePage(i) {
   pagesChanged(before, beforeCur);
 }
 function movePage(from, to) {
+  if (readOnly) return say('This book is locked. Unlock it in the gallery to change it.');
   if (from < 0 || from >= doc.pages.length) return;
   to = Math.max(0, Math.min(doc.pages.length, to));
   const at = to > from ? to - 1 : to;
@@ -446,8 +447,8 @@ function thumb(i) {
   const h = holdOf(doc.pages[i]);
   if (h > 1) {
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(42,33,28,.85)'; g.beginPath(); g.arc(24, 24, 19, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(h), 24, 26);
+    g.fillStyle = 'rgba(42,33,28,.85)'; g.beginPath(); g.arc(46, 46, 40, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(h), 46, 50);
   }
 }
 function rebuildStrip() {
@@ -465,7 +466,7 @@ function rebuildStrip() {
 }
 function refresh() {
   if (sel && (sel.i !== cur || sel.layer !== layer)) sel = null;
-  draw();
+  draw(); document.body.dataset.tool = tool;
   $('count').textContent = (cur + 1) + ' / ' + doc.pages.length;
   thumbs.forEach((c, i) => c.classList.toggle('cur', i === cur));
   if (thumbs[cur] && !timer) thumbs[cur].scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -992,7 +993,10 @@ $('tracelevel').oninput = e => {
 $('tracelevel').onchange = () => { traceSnap = false; };
 $('tracedither').onchange = e => { traceDither = e.target.checked; if (traceGray) { snap(); traceApply(); } };
 STAMPS.forEach((st, i) => {
-  const b = document.createElement('button'); b.className = 'stampbtn'; b.textContent = st.name; b.title = 'Place a ' + st.name.toLowerCase();
+  const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = STAMPW;
+  const g = c.getContext('2d'); g.fillStyle = '#2a211c';
+  st.rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') g.fillRect(x, y, 1, 1); }));
+  b.className = 'stampbtn'; b.title = st.name; b.setAttribute('aria-label', st.name + ' stamp'); b.appendChild(c);
   b.onclick = () => { stampNo = i; tool = 'stamp'; say('Stamp: ' + st.name + '. Click the page to place it.'); refresh(); };
   $('stamps').appendChild(b);
 });
@@ -1098,7 +1102,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('panready'); } });
 addEventListener('blur', () => { spaceDown = false; panning = null; cv.classList.remove('panready', 'panning'); });
-addEventListener('resize', layoutForScreen); mobileQuery.addEventListener('change', () => layoutForScreen()); addEventListener('pagehide', saveNow);
+addEventListener('resize', () => layoutForScreen()); mobileQuery.addEventListener('change', () => layoutForScreen()); addEventListener('pagehide', saveNow);
 { const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
 
 // ---- self-check: index.html?selftest writes PASS or FAIL and a sample GIF into the page ----
