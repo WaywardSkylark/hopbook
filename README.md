@@ -7,8 +7,10 @@ It runs in a browser, offline, with nothing to install.
 
 ## Get it
 
-Download the zip from the green **Code** button (or `git clone` this repository) and open `index.html`
-in a browser. That is all: three files, no install, no account.
+Open **[waywardskylark.github.io/hopbook](https://waywardskylark.github.io/hopbook/)**. That is all: no
+install, no account.
+
+To use it offline, download the zip from the green **Code** button and open `index.html` in a browser.
 
 Your books are kept in that browser. "Save" in the Book section, or "Back up everything" in the gallery,
 writes them to a file you can keep.
