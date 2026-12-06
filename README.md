@@ -1,15 +1,24 @@
 # Hopbook
 
-A flipbook animation pad with a rabbit on it. No install: open `index.html` in a browser, or start
-"Hopbook" from the launcher. Three files, no dependencies, works offline.
+A flipbook animation pad with a rabbit on it. Draw a little on each page, press Play and watch it hop.
+It runs in a browser, offline, with nothing to install.
 
-- **Draw:** 256 x 192 pages, front and back layer, three inks, light or dark paper; pen, eraser, fill, move,
-  line, box, oval, select (copy, cut, paste, flip), eight stamps, 2x and 4x zoom; trace over your own picture
-- **Animate:** ghost up to three pages back and the page after, reorder pages, hold a page for 1 to 8 beats,
-  loop or there-and-back, eight speeds
-- **Sound:** boing, thump and squeak per page, one recorded microphone track per book
-- **Keep and share:** a gallery in the browser (search, sort, duplicate, lock), five examples, back up and
-  restore everything, save and open `.json` files, export GIF, video (`.webm`), page PNG or sprite sheet
-- **Comfort:** help page with every tool and key, left-handed layout, reduced motion, a phone layout
+![Hopbook with the Hop along example open](docs/screenshot.png)
 
-Check it: `./test.sh` (prints each check, then PASS or FAIL). The plan it was built from is in `PLAN.md`.
+## Get it
+
+Download the zip from the green **Code** button (or `git clone` this repository) and open `index.html`
+in a browser. That is all: three files, no install, no account.
+
+Your books are kept in that browser. "Save" in the Book section, or "Back up everything" in the gallery,
+writes them to a file you can keep.
+
+## Learn it
+
+- Press **Help** on the title page or in the editor: every tool and key, one line each.
+- The gallery has five examples; open a copy of one and take it apart.
+- For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
