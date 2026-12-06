@@ -154,8 +154,11 @@ body[data-tool=pen] .only[data-for=brush], body[data-tool=erase] .only[data-for=
 .stampbtn canvas { width: 24px; height: 24px; image-rendering: pixelated; }
 .stampbtn.on canvas { filter: invert(1); }
 /* the phone drawer: panels stacked, one scroll, never the old wrapped-row layout */
-body.mobile #drawerscroll { flex-direction: column; overflow: auto; }
-body.mobile #drawerscroll .panel { width: auto; min-width: 0; max-height: none; overflow: visible; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+body.mobile #drawerscroll { flex-direction: column; overflow: auto; padding: 8px 8px 24px; }
+body.mobile #drawerscroll .panel { width: auto; min-width: 0; max-height: none; overflow: visible; flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding-bottom: 14px; }
+body.mobile .panel button, body.mobile .panel summary, body.mobile .panel label { overflow-wrap: anywhere; }
+body.mobile .panel .row > * { min-width: 0; }
+body.mobile #drawerclose, body.mobile #drawertoggle { min-height: 40px; }
 /* roomier side panels with tighter buttons, so the everyday controls fit a 900 px tall screen */
 .panel { width: 204px; gap: 6px; }
 .panel button, .panel select { font-size: 13px; padding: 5px 4px; }
@@ -179,7 +182,7 @@ body.mobile .lrow .chip { width: 40px; }
 .panel summary { cursor: pointer; font-size: 13px; color: var(--deep); padding: 4px 2px; border-radius: 8px; }
 .panel summary:hover { background: var(--cream); }
 .panel summary:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
-body.mobile .panel summary { min-height: 40px; display: flex; align-items: center; }
+body.mobile .panel summary { min-height: 44px; display: flex; align-items: center; }
 .panel { align-self: flex-start; max-height: 100%; }
 body.mobile #drawerscroll .panel { align-self: stretch; }
 /* a phone on its side: the page fills the left, the compact page bar and strip stack on the right */

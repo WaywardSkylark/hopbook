@@ -604,6 +604,7 @@ function layoutForScreen(mobile = mobileQuery.matches) {
 function toggleDrawer() {
   if (!document.body.classList.contains('mobile')) return;
   drawerOpen = !drawerOpen; document.body.classList.toggle('drawer-open', drawerOpen);
+  if (drawerOpen) $('drawerscroll').scrollTop = 0;
   $('drawertoggle').setAttribute('aria-expanded', String(drawerOpen)); $('drawer').setAttribute('aria-hidden', String(!drawerOpen));
 }
 function togglePageBar() {
@@ -642,6 +643,7 @@ function cancelTouchStroke() {
     selecting = null; draw();
   }
   if (panning) { panning = null; cv.classList.remove('panning'); }
+  refresh();
 }
 function beginPinch() {
   cancelTouchStroke();
@@ -1226,7 +1228,7 @@ addEventListener('keydown', e => {
   e.preventDefault();
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('panready'); } });
-addEventListener('blur', () => { spaceDown = false; panning = null; cv.classList.remove('panready', 'panning'); });
+addEventListener('blur', () => { spaceDown = false; panning = null; pointers.clear(); gesture = null; gestureBlock = false; thumbPress = null; cv.classList.remove('panready', 'panning'); if (stroke || selecting) cancelTouchStroke(); });
 addEventListener('resize', () => layoutForScreen()); mobileQuery.addEventListener('change', () => layoutForScreen()); addEventListener('pagehide', saveNow);
 { const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
 
@@ -1537,6 +1539,13 @@ function selftest() {
   ok('a phone moves the panels into a tools drawer', document.body.classList.contains('mobile') && toolsPanel.parentElement.id === 'drawerscroll' && document.body.classList.contains('drawer-open') && $('drawertoggle').getAttribute('aria-expanded') === 'true');
   toggleDrawer(); layoutForScreen(false);
   ok('leaving the phone layout puts the panels back and keeps move buttons', !document.body.classList.contains('mobile') && toolsPanel.parentElement.tagName === 'MAIN' && !!$('moveearlier') && !!$('movelater') && !!$('drawerclose'));
+  layoutForScreen(true); toggleDrawer();
+  $('drawerscroll').scrollTop = 100; toggleDrawer(); toggleDrawer();
+  const drawerReset = $('drawerscroll').scrollTop === 0;
+  const folds = [...document.querySelectorAll('.panel[aria-label="Layers"] details summary')];
+  const thumbRows = folds.length === 4 && folds.every(s => parseFloat(getComputedStyle(s).minHeight) >= 40 && s.scrollWidth <= s.clientWidth + 1);
+  ok('the phone drawer has four folded sections with thumb-height rows', drawerReset && thumbRows && parseFloat(getComputedStyle($('drawerclose')).minHeight) >= 40 && parseFloat(getComputedStyle($('drawertoggle')).minHeight) >= 40 && parseFloat(getComputedStyle($('drawerscroll')).paddingBottom) >= 20);
+  toggleDrawer(); layoutForScreen(false);
   doc = { id: 'lm', name: 'Layer menu', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; readOnly = false; hidden = [false, false]; undoS = []; redoS = []; refresh();
   $('link1').click(); const stepped = doc.pages[0].c[1]; swapHistory(undoS, redoS);
   ok('the layer menu steps a layer to its next ink, and undo puts it back', stepped === 2 && doc.pages[0].c[1] === 1 && $('hide0').textContent === 'Hide');
