@@ -20,11 +20,12 @@ vercode=$(awk -F. '{printf "%d", $1*10000 + $2*100 + $3}' "$root/VERSION")
 apk=$out/hopbook-$version-android.apk
 
 mkdir -p "$out/assets" "$out/classes"
-rm -rf "$out/assets" "$out/classes" "$out/base.apk" "$out/aligned.apk" "$out/classes.dex" "$out"/*.idsig
+rm -rf "$out/assets" "$out/classes" "$out/base.apk" "$out/res.zip" "$out/aligned.apk" "$out/classes.dex" "$out"/*.idsig
 mkdir -p "$out/assets"
-cp "$root/index.html" "$root/style.css" "$root/app.js" "$out/assets/"
+cp "$root/index.html" "$root/style.css" "$root/app.js" "$root/icon.svg" "$out/assets/"
 
-"$BT/aapt2" link -I "$JAR" --manifest "$here/AndroidManifest.xml" \
+"$BT/aapt2" compile --dir "$here/res" -o "$out/res.zip"
+"$BT/aapt2" link -I "$JAR" --manifest "$here/AndroidManifest.xml" "$out/res.zip" \
   -A "$out/assets" --min-sdk-version 29 --target-sdk-version 36 \
   --version-code "$vercode" --version-name "$version" -o "$out/base.apk"
 
@@ -56,5 +57,5 @@ else
     --ks-key-alias hopbookdebug --out "$apk" "$out/aligned.apk"
 fi
 "$BT/apksigner" verify "$apk"
-rm -rf "$out/assets" "$out/classes" "$out/base.apk" "$out/aligned.apk" "$out/classes.dex" "$out"/*.idsig
+rm -rf "$out/assets" "$out/classes" "$out/base.apk" "$out/res.zip" "$out/aligned.apk" "$out/classes.dex" "$out"/*.idsig
 echo "build.sh: $apk ($(wc -c <"$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1))"

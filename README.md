@@ -1,6 +1,6 @@
 # Hopbook
 
-A flipbook animation pad with a rabbit on it. Draw a little on each page, press Play and watch it hop.
+A flipbook animation pad. Draw a little on each page, press Play and watch it hop.
 It runs in a browser, on a computer, or a phone. 
 
 ![Hopbook with the Hop along example open](docs/screenshot.png)
