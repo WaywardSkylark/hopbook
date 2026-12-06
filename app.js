@@ -25,6 +25,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
+let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
@@ -273,19 +274,42 @@ function refresh() {
   const hasSel = selActive();
   ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = !hasSel; });
   $('sel-paste').disabled = !clip;
+  $('zoom').textContent = 'Zoom ' + zoom + 'x'; $('zoom').classList.toggle('on', zoom > 1);
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
 function fit() {
   const st = $('stage'), k = Math.max(1, Math.floor(Math.min((st.clientWidth - 16) / W, (st.clientHeight - 24) / H)));
   cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px';
+  applyZoom();
+}
+const zoomStep = (z, up) => up ? Math.min(4, z * 2) : Math.max(1, z / 2);
+function applyZoom() {
+  clampPan();
+  cv.style.transform = zoom === 1 ? '' : `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  cv.classList.toggle('zoomed', zoom > 1);
+}
+function clampPan() {
+  const st = $('stage'), bw = cv.offsetWidth * zoom, bh = cv.offsetHeight * zoom;
+  const mx = Math.max(0, (bw - st.clientWidth) / 2), my = Math.max(0, (bh - st.clientHeight) / 2);
+  panX = Math.max(-mx, Math.min(mx, panX)); panY = Math.max(-my, Math.min(my, panY));
+}
+function setZoom(z) {
+  zoom = z; panX = 0; panY = 0; if (zoom === 1) spaceDown = false; applyZoom(); refresh();
+  say(zoom === 1 ? 'Zoom off: the whole page.' : 'Zoomed ' + zoom + 'x. Drag with the middle button, or hold Space and drag, to look around.');
 }
 
 // ---- pointer ----
 let stroke = null;
 const SHAPES = ['line', 'box', 'oval'];
-const at = e => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * W / r.width), Math.floor((e.clientY - r.top) * H / r.height)]; };
+const pagePoint = (clientX, clientY, r) => [Math.floor((clientX - r.left) * W / r.width), Math.floor((clientY - r.top) * H / r.height)];
+const at = e => pagePoint(e.clientX, e.clientY, cv.getBoundingClientRect());
 cv.addEventListener('pointerdown', e => {
+  if (zoom > 1 && (e.button === 1 || (e.button === 0 && spaceDown))) {
+    e.preventDefault(); stop(); cv.setPointerCapture(e.pointerId);
+    panning = { x: e.clientX, y: e.clientY, px: panX, py: panY }; cv.classList.add('panning');
+    return;
+  }
   if (e.button > 0) return;
   stop(); cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
@@ -299,6 +323,7 @@ cv.addEventListener('pointerdown', e => {
   draw();
 });
 cv.addEventListener('pointermove', e => {
+  if (panning) { panX = panning.px + e.clientX - panning.x; panY = panning.py + e.clientY - panning.y; applyZoom(); return; }
   const [x, y] = at(e);
   if (tool === 'select') { if (selecting) moveSelect(x, y); return; }
   if (tool === 'stamp') { hover = { x, y }; draw(); return; }
@@ -310,6 +335,7 @@ cv.addEventListener('pointermove', e => {
   stroke.x = x; stroke.y = y; draw();
 });
 const endStroke = e => {
+  if (panning) { panning = null; cv.classList.remove('panning'); return; }
   if (selecting) { finishSelect(); return; }
   if (!stroke) return;
   if (stroke.shape) { const a = doc.pages[cur].l[layer]; a.set(stroke.src); shape(a, stroke.x0, stroke.y0, stroke.x, stroke.y, stroke.shape, e.shiftKey); }
@@ -317,6 +343,12 @@ const endStroke = e => {
 };
 cv.addEventListener('pointerup', endStroke); cv.addEventListener('pointercancel', endStroke);
 cv.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); } });
+cv.addEventListener('wheel', e => {
+  if (!e.deltaY) return;
+  const z = zoomStep(zoom, e.deltaY < 0);
+  if (z !== zoom) setZoom(z);
+  e.preventDefault();
+}, { passive: false });
 
 // ---- playing ----
 function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
@@ -510,6 +542,7 @@ document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool =
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
+on('zoom', () => setZoom(zoom === 1 ? 2 : zoom === 2 ? 4 : 1));
 on('clear', () => { snap(); doc.pages[cur].l[layer].fill(0); changed(); });
 on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
 on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on('sel-del', deleteSel);
@@ -535,6 +568,7 @@ $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text(
 addEventListener('keydown', e => {
   if (document.body.dataset.screen !== 'editor' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+  if (k === ' ' && zoom > 1 && !c) { spaceDown = true; cv.classList.add('panready'); e.preventDefault(); return; }
   const map = { arrowleft: 'prev', arrowright: 'next', home: 'first', end: 'last', ' ': 'play', n: 'add', d: 'dup', o: 'onion' };
   if (c && k === 'z') $(e.shiftKey ? 'redo' : 'undo').click(); else if (c && k === 'y') $('redo').click();
   else if (c && k === 'c') copySel(); else if (c && k === 'x') cutSel(); else if (c && k === 'v') pasteSel();
@@ -547,6 +581,8 @@ addEventListener('keydown', e => {
   else return;
   e.preventDefault();
 });
+addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('panready'); } });
+addEventListener('blur', () => { spaceDown = false; panning = null; cv.classList.remove('panready', 'panning'); });
 addEventListener('resize', fit); addEventListener('pagehide', saveNow);
 { const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
 
@@ -620,6 +656,12 @@ function selftest() {
   let wrapped = false; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (se[y * W + x] && (x > 5 || y > 5)) wrapped = true;
   ok('a stamp at the edge is clipped, not wrapped', ne > 0 && ne < bits && !wrapped);
   stampNo = 0; stampScale = 0;
+  ok('zoom steps 2x, 4x and back down', zoomStep(1, true) === 2 && zoomStep(2, true) === 4 && zoomStep(4, true) === 4 && zoomStep(4, false) === 2 && zoomStep(1, false) === 1);
+  const r2 = { left: -250, top: -120, width: 1024, height: 768 }, p2 = pagePoint(-250 + 100.5 * 4, -120 + 50.5 * 4, r2);
+  const r4 = { left: 300, top: 200, width: 2048, height: 1536 }, p4 = pagePoint(300 + 100.5 * 8, 200 + 50.5 * 8, r4);
+  ok('drawing coordinates stay exact at 2x and 4x', p2[0] === 100 && p2[1] === 50 && p4[0] === 100 && p4[1] === 50);
+  zoom = 1; setZoom(2); const z2 = cv.style.transform, z4 = (setZoom(4), cv.style.transform); setZoom(1);
+  ok('the zoom button sets a 2x and then 4x view', z2.includes('scale(2)') && z4.includes('scale(4)') && zoom === 1 && panX === 0 && panY === 0);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
