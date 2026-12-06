@@ -39,7 +39,7 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 #bar { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .barrow { display: contents; }
 #count { min-width: 92px; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
-#speed { width: 130px; accent-color: var(--meadow); }
+#speed { width: 130px; }
 #hold { width: 104px; accent-color: var(--meadow); }
 #strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; height: 74px; }
 #strip canvas { flex: none; height: 54px; width: auto; border: 3px solid var(--deep); border-radius: 8px; background: var(--cream); image-rendering: pixelated; cursor: grab; opacity: .8; touch-action: none; }
@@ -132,9 +132,13 @@ body.mobile #barpage button { flex: 0 0 auto; min-width: 38px; }
 body.mobile #barpage #play { flex: 1 1 auto; }
 body.mobile #count { min-width: 52px; font-size: 16px; }
 body.mobile #bar label { font-size: 12px; }
-body.mobile #speed { width: 82px; }
-body.mobile #hold { width: 70px; }
-body.mobile #fps, body.mobile #holdn { font-size: 12px; }
+body.mobile #barspeed { display: grid; grid-template-columns: auto minmax(110px, 1fr) auto; gap: 4px 6px; }
+body.mobile #barspeed label[for=speed] { grid-column: 1; grid-row: 1; }
+body.mobile #speed { grid-column: 2; grid-row: 1; width: 100%; }
+body.mobile #fps { grid-column: 3; grid-row: 1; font-size: 11px; }
+body.mobile #barspeed label[for=hold] { grid-column: 1; grid-row: 2; }
+body.mobile #hold { grid-column: 2; grid-row: 2; width: 100%; }
+body.mobile #holdn { grid-column: 3; grid-row: 2; font-size: 12px; }
 body.mobile #barmode button, body.mobile #barpages button { flex: 1 1 0; min-width: 0; }
 body.mobile #bar summary { min-height: 44px; display: flex; align-items: center; padding: 6px 8px; }
 body.mobile #strip { height: 64px; }

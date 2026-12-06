@@ -87,6 +87,7 @@
       <dt>Ghost</dt><dd>Show 1, 2 or 3 pages back, and optionally the page after.</dd>
       <dt>More</dt><dd>New page before, move this page earlier or later, reverse all pages.</dd>
       <dt>Hold</dt><dd>Keep a page on screen for 1 to 8 beats.</dd>
+      <dt>Speed</dt><dd>Slideshow 1, Sketch 4, Lively 8, Cartoon 12, Traditional 24 or Smooth 30 a second; old books keep their old rate.</dd>
       <dt>Page sounds</dt><dd>Boing, Thump and Squeak can each be turned on for a page.</dd>
       <dt>Record</dt><dd>Record one microphone track while the animation plays once.</dd>
       <dt>Make GIF</dt><dd>Save the animation as a GIF at 1x, 2x or 4x.</dd>
@@ -193,7 +194,7 @@
       <button id="play" class="big" title="Play or stop (Space)">Play</button>
     </div>
     <div class="barrow" id="barspeed">
-      <label for="speed">Speed</label><input id="speed" type="range" min="0" max="7" step="1"><span id="fps"></span>
+      <label for="speed">Speed</label><select id="speed" title="Named frame rate"></select><span id="fps"></span>
       <label for="hold">Hold</label><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span>
     </div>
     <div class="barrow" id="barmode">
