@@ -29,6 +29,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
+let traceGray = null, traceLevel = 128, traceDither = false, traceSnap = false;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
 let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
@@ -104,6 +105,55 @@ function stampAt(a, no, x, y, sc) {
   return n;
 }
 const placeStamp = (a, x, y) => stampAt(a, stampNo, x, y, STAMPSCALES[stampScale]);
+// ---- trace: turn a local image file into one-bit ink ----
+function fitRect(iw, ih) {
+  const k = Math.min(W / iw, H / ih), w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
+  return { x: Math.floor((W - w) / 2), y: Math.floor((H - h) / 2), w, h };
+}
+function traceBits(gray, threshold, dither) {
+  const out = new Uint8Array(N);
+  if (!dither) { for (let i = 0; i < N; i++) out[i] = gray[i] < threshold ? 1 : 0; return out; }
+  const e = Float32Array.from(gray);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, ink = e[i] < threshold;
+    out[i] = ink ? 1 : 0;
+    const err = e[i] - (ink ? 0 : 255);
+    if (x + 1 < W) e[i + 1] += err * 7 / 16;
+    if (y + 1 < H) {
+      if (x > 0) e[i + W - 1] += err * 3 / 16;
+      e[i + W] += err * 5 / 16;
+      if (x + 1 < W) e[i + W + 1] += err / 16;
+    }
+  }
+  return out;
+}
+function traceApply() {
+  if (!traceGray) return say('Choose a picture to trace first.');
+  if (!needShown(1)) return;
+  doc.pages[cur].l[1].set(traceBits(traceGray, traceLevel, traceDither)); layer = 1; changed();
+  say('Picture traced into the back layer. Use the level slider or Undo to adjust it.');
+}
+function importTrace(file) {
+  if (!file || !file.type.startsWith('image/')) return say('That is not an image file.');
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      if (!needShown(1)) return;
+      const r = fitRect(img.width || 1, img.height || 1), c = document.createElement('canvas');
+      c.width = W; c.height = H; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, r.x, r.y, r.w, r.h);
+      const d = g.getImageData(0, 0, W, H).data; traceGray = new Uint8Array(N);
+      for (let i = 0; i < N; i++) traceGray[i] = Math.round(.299 * d[i * 4] + .587 * d[i * 4 + 1] + .114 * d[i * 4 + 2]);
+      traceLevel = +$('tracelevel').value; traceDither = $('tracedither').checked; traceSnap = false;
+      snap(); traceApply(); refresh();
+    };
+    img.onerror = () => say('That picture could not be read.');
+    img.src = String(reader.result);
+  };
+  reader.onerror = () => say('That picture could not be read.');
+  reader.readAsDataURL(file);
+}
 // ---- selection: a box on the current layer, and a clipboard that outlives pages ----
 const clampX = x => Math.max(0, Math.min(W - 1, x)), clampY = y => Math.max(0, Math.min(H - 1, y));
 function rectOf(x0, y0, x1, y1) { const x = Math.min(x0, x1), y = Math.min(y0, y1); return { x, y, w: Math.abs(x1 - x0) + 1, h: Math.abs(y1 - y0) + 1 }; }
@@ -371,6 +421,8 @@ function refresh() {
   $('hold').value = holdOf(doc.pages[cur]); $('holdn').textContent = holdOf(doc.pages[cur]) + ' beat' + (holdOf(doc.pages[cur]) > 1 ? 's' : '');
   const sf = soundFlags(doc.pages[cur]); EFFECTNAMES.forEach((n, i) => $('snd' + i).classList.toggle('on', sf[i]));
   $('mute').textContent = muted ? 'Sound on' : 'Mute'; $('mute').classList.toggle('on', muted);
+  $('tracelevel').value = traceLevel; $('tracen').textContent = traceLevel; $('tracedither').checked = traceDither;
+  $('tracelevel').disabled = readOnly || !traceGray; $('tracedither').disabled = readOnly || !traceGray; $('trace').disabled = readOnly;
   $('record').textContent = recActive ? 'Stop recording' : 'Record'; $('record').classList.toggle('on', recActive);
   $('removetrack').disabled = readOnly || !doc.audio;
   $('undo').disabled = readOnly || !undoS.length; $('redo').disabled = readOnly || !redoS.length; $('del').disabled = readOnly || doc.pages.length < 2;
@@ -729,7 +781,7 @@ function screen(name) {
 }
 function openBook(b) {
   saveNow(); doc = b; readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id;
-  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; screen('editor');
+  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; traceGray = null; screen('editor');
   say(readOnly ? 'This book is locked: you can look, play and export it, but not change it.' : 'Draw a little on each page, then press Play and watch it hop.');
 }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
@@ -838,6 +890,16 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
   b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
 });
 INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { if (!needShown(layer)) return; snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
+$('trace').onclick = () => $('tracefile').click();
+$('tracefile').onchange = e => { const f = e.target.files[0]; if (f) importTrace(f); e.target.value = ''; };
+$('tracelevel').oninput = e => {
+  traceLevel = +e.target.value; $('tracen').textContent = traceLevel;
+  if (!traceGray) return;
+  if (!traceSnap) { snap(); traceSnap = true; }
+  traceApply();
+};
+$('tracelevel').onchange = () => { traceSnap = false; };
+$('tracedither').onchange = e => { traceDither = e.target.checked; if (traceGray) { snap(); traceApply(); } };
 STAMPS.forEach((st, i) => {
   const b = document.createElement('button'); b.className = 'stampbtn'; b.textContent = st.name; b.title = 'Place a ' + st.name.toLowerCase();
   b.onclick = () => { stampNo = i; tool = 'stamp'; say('Stamp: ' + st.name + '. Click the page to place it.'); refresh(); };
@@ -1199,6 +1261,19 @@ function selftest() {
   ok('a page PNG is a full page render', pc.width === W && pc.height === H && pcx[0] === 42 && pcx[1] === 33);
   ok('GIF export takes 1x, 2x and 4x sizes', (g1[6] | g1[7] << 8) === 256 && (g1[8] | g1[9] << 8) === 192 && (g4[6] | g4[7] << 8) === 1024 && (g4[8] | g4[9] << 8) === 768);
   ok('the extra export controls are there', !!$('pagepng') && !!$('sprite') && document.querySelectorAll('#gifscale option').length === 3);
+  const fr1 = fitRect(400, 100), fr2 = fitRect(100, 400);
+  ok('a traced picture is scaled to fit and centred', fr1.x === 0 && fr1.y === 64 && fr1.w === 256 && fr1.h === 64 && fr2.x === 104 && fr2.y === 0 && fr2.w === 48 && fr2.h === 192);
+  const black = new Uint8Array(N), white = new Uint8Array(N).fill(255), flat = new Uint8Array(N).fill(140);
+  const tbBlack = traceBits(black, 128, false), tbWhite = traceBits(white, 128, false), tbPlain = traceBits(flat, 128, false), tbDither = traceBits(flat, 128, true);
+  ok('tracing makes dark pixels ink and light pixels paper', tbBlack.every(v => v === 1) && tbWhite.every(v => v === 0));
+  ok('the dither option spreads a mid grey into ink dots', tbPlain.every(v => v === 0) && tbDither.some(v => v === 1));
+  doc = { id: 'trace', name: 'Trace', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
+  cur = 0; layer = 0; undoS = []; traceGray = black; traceLevel = 128; traceDither = false; snap(); traceApply();
+  ok('a trace goes into the back layer and selects it', layer === 1 && doc.pages[0].l[1][0] === 1 && doc.pages[0].l[1].reduce((q, v) => q + v, 0) === N);
+  swapHistory(undoS, redoS);
+  ok('a trace can be undone', doc.pages[0].l[1][0] === 0);
+  traceGray = null; layer = 0; traceLevel = 128; traceDither = false; traceSnap = false;
+  ok('the trace controls are there', !!$('trace') && !!$('tracelevel') && !!$('tracedither') && !!$('tracefile'));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];

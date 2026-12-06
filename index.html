@@ -57,6 +57,11 @@
     <div class="row" id="sizes"></div>
     <h2>Pattern</h2>
     <div class="row" id="pats"></div>
+    <h2>Trace</h2>
+    <div class="row"><button id="trace" title="Import your own picture into the back layer">Trace picture</button></div>
+    <div class="row"><label for="tracelevel">Level</label><input id="tracelevel" type="range" min="0" max="255" step="1" value="128" title="Darkness level for tracing"><span id="tracen">128</span></div>
+    <div class="row"><label><input id="tracedither" type="checkbox"> Dither</label></div>
+    <input type="file" id="tracefile" accept="image/*">
     <h2>Selection</h2>
     <div class="row"><button id="sel-copy" title="Copy the selected box (Ctrl+C)">Copy</button><button id="sel-cut" title="Cut the selected box (Ctrl+X)">Cut</button></div>
     <div class="row"><button id="sel-paste" title="Paste the copied box (Ctrl+V)">Paste</button><button id="sel-del" title="Delete the selected box (Delete)">Delete</button></div>
