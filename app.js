@@ -17,17 +17,19 @@ const STAMPS = [
   { name: 'Cloud', rows: ['........', '...##...', '..####..', '.######.', '########', '########', '.######.', '........'] },
 ];
 const STAMPW = 8, STAMPSCALES = [1, 2, 3], STAMPSIZES = ['Small', 'Medium', 'Large'];
+const EFFECTS = ['boing', 'thump', 'squeak'], EFFECTNAMES = ['Boing', 'Thump', 'Squeak'];
 const $ = id => document.getElementById(id);
 const holdOf = p => Number.isInteger(p.h) && p.h >= 1 && p.h <= 8 ? p.h : 1;
-const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1], h: 1 });
-const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h: holdOf(p) });
+const soundFlags = p => Array.isArray(p.s) && p.s.length === 3 ? [!!p.s[0], !!p.s[1], !!p.s[2]] : [false, false, false];
+const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1], h: 1, s: [false, false, false] });
+const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h: holdOf(p), s: soundFlags(p) });
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pingpong: false, pages: [blankPage()] });
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
-let ghostBack = 1, ghostAhead = false, playDir = 1;
+let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
@@ -232,7 +234,7 @@ function snapPage(i) { record({ t: 'page', i, p: clonePage(doc.pages[i]) }); }
 function snap() { snapPage(cur); }
 function restorePage(i, src) {
   const p = doc.pages[i];
-  p.l[0].set(src.l[0]); p.l[1].set(src.l[1]); p.c = src.c.slice();
+  p.l[0].set(src.l[0]); p.l[1].set(src.l[1]); p.c = src.c.slice(); p.h = holdOf(src); p.s = soundFlags(src);
 }
 function swapHistory(from, to) {
   const s = from.pop(); if (!s) return;
@@ -366,6 +368,8 @@ function refresh() {
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
   $('hold').value = holdOf(doc.pages[cur]); $('holdn').textContent = holdOf(doc.pages[cur]) + ' beat' + (holdOf(doc.pages[cur]) > 1 ? 's' : '');
+  const sf = soundFlags(doc.pages[cur]); EFFECTNAMES.forEach((n, i) => $('snd' + i).classList.toggle('on', sf[i]));
+  $('mute').textContent = muted ? 'Sound on' : 'Mute'; $('mute').classList.toggle('on', muted);
   $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; $('del').disabled = doc.pages.length < 2;
   $('moveearlier').disabled = cur === 0; $('movelater').disabled = cur === doc.pages.length - 1;
   const hasSel = selActive();
@@ -462,6 +466,36 @@ cv.addEventListener('wheel', e => {
   e.preventDefault();
 }, { passive: false });
 
+// ---- sound: effects are made with WebAudio, no files; decisions are separate from the waves ----
+let audioCtx = null;
+function audio() {
+  if (!audioCtx) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    audioCtx = new C();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function pageEffects(p) { const f = soundFlags(p); return EFFECTS.filter((e, i) => f[i]); }
+const soundForPage = p => muted ? [] : pageEffects(p);
+function playEffect(name) {
+  const c = audio(); if (!c) return;
+  const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.connect(g); g.connect(c.destination);
+  if (name === 'boing') {
+    o.type = 'sine'; o.frequency.setValueAtTime(480, t); o.frequency.exponentialRampToValueAtTime(150, t + .18);
+    g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.stop(t + .25);
+  } else if (name === 'thump') {
+    o.type = 'triangle'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(45, t + .16);
+    g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.stop(t + .21);
+  } else {
+    o.type = 'square'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(1350, t + .09);
+    g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); o.stop(t + .13);
+  }
+  o.start(t);
+}
+function playPageSounds() { for (const e of soundForPage(doc.pages[cur])) playEffect(e); }
 // ---- playing ----
 function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
 const playWait = p => 1000 / FPS[doc.speed] * holdOf(p);
@@ -481,26 +515,28 @@ function schedulePlay() {
     if (!timer) return;
     const s = nextStep(cur, playDir, doc.pages.length - 1, doc.pingpong, doc.loop);
     if (s.stop) return stop();
-    cur = s.cur; playDir = s.dir; refresh(); schedulePlay();
+    cur = s.cur; playDir = s.dir; refresh(); playPageSounds(); schedulePlay();
   }, playWait(doc.pages[cur]));
 }
 function play() {
   if (timer) return stop();
   if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
-  playDir = 1; refresh(); schedulePlay();
+  playDir = 1; refresh(); playPageSounds(); schedulePlay();
 }
 function stepPage(d) { stop(); go(cur + d); }
 
 // ---- keeping the book: in the browser, as a file, as a GIF ----
 function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
-const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p) })) });
+const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) });
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
   if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
   return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong,
-    pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold'); return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h }; }) };
+    pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold');
+      if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
+      return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
 }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const gifDelay = p => Math.max(2, Math.round(100 / FPS[doc.speed] * holdOf(p)));
@@ -685,6 +721,11 @@ on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.l
 on('prev', () => { stop(); go(cur - 1); });
 on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()); else go(cur + 1); });
 on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); say(doc.loop ? 'Loop on: play goes round again.' : 'Loop off: play stops at the end.'); });
+EFFECTNAMES.forEach((name, i) => on('snd' + i, () => {
+  const f = soundFlags(doc.pages[cur]); f[i] = !f[i]; snap(); doc.pages[cur].s = f; changed();
+  say(name + (f[i] ? ' will play when this page shows.' : ' is off on this page.'));
+}));
+on('mute', () => { muted = !muted; say(muted ? 'Sound muted.' : 'Sound on.'); refresh(); });
 on('pingpong', () => { doc.pingpong = !doc.pingpong; changed(); say(doc.pingpong ? 'There and back on: play goes forward then back.' : 'There and back off: play only goes forward.'); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 $('hold').oninput = e => { snap(); doc.pages[cur].h = +e.target.value; changed(); say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.'); };
@@ -916,6 +957,22 @@ function selftest() {
   try { fromFile(JSON.stringify(badPb)); } catch (e) { badPbCaught = true; }
   ok('a non-boolean play mode is refused', badPbCaught);
   refresh(); ok('the there and back button shows when it is on', $('pingpong').textContent === 'There and back' && $('pingpong').classList.contains('on'));
+  doc = { id: 'snd', name: 'Sound', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
+  doc.pages[0].s = [true, false, true]; doc.pages[1].s = [false, true, false];
+  ok('page sounds are chosen per page', pageEffects(doc.pages[0]).join() === 'boing,squeak' && pageEffects(doc.pages[1]).join() === 'thump' && pageEffects(doc.pages[2]).length === 0);
+  muted = false; const soundsOn = soundForPage(doc.pages[0]); muted = true; const soundsOff = soundForPage(doc.pages[0]); muted = false;
+  ok('master mute silences page sounds without changing them', soundsOn.length === 2 && soundsOff.length === 0 && pageEffects(doc.pages[0]).length === 2);
+  cur = 0; doc.pages[0].s = [false, false, false]; $('snd1').click();
+  ok('the sound buttons toggle this page only', doc.pages[0].s.join() === 'false,true,false' && doc.pages[1].s.join() === 'false,true,false' && doc.pages[2].s.every(v => !v));
+  const soundFile = fromFile(toFile());
+  ok('page sounds survive the file round trip', soundFile.pages[0].s.join() === 'false,true,false' && soundFile.pages[1].s.join() === 'false,true,false');
+  const oldSound = JSON.parse(toFile()); delete oldSound.pages[0].s;
+  ok('an old file without page sounds opens silent', fromFile(JSON.stringify(oldSound)).pages[0].s.every(v => !v));
+  const badSound = JSON.parse(toFile()); badSound.pages[0].s = [true, false]; let badSoundCaught = false;
+  try { fromFile(JSON.stringify(badSound)); } catch (e) { badSoundCaught = true; }
+  ok('a malformed page sound field is refused', badSoundCaught);
+  cur = 1; doc.pages[1].h = 5; doc.pages[1].s = [false, false, false]; undoS = []; snap(); doc.pages[1].h = 2; doc.pages[1].s = [true, false, true]; changed();
+  swapHistory(undoS, redoS); ok('undo brings back a page hold and its sounds', holdOf(doc.pages[1]) === 5 && soundFlags(doc.pages[1]).every(v => !v));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
