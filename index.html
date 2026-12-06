@@ -105,7 +105,7 @@
   <h1>Hopbook</h1>
   <div id="say" role="status">Draw a little on each page, then press Play and watch it hop.</div>
   <div class="spacer"></div>
-  <button id="title" title="Rename this book"></button><button id="e-help" title="Every tool and key">Help</button><button id="togallery" title="All your books and the examples">Gallery</button>
+  <button id="title" title="Rename this book"></button><button id="e-help" title="Every tool and key">Help</button><button id="togallery" title="All your books and the examples">Gallery</button><button id="drawertoggle" title="Open the tools drawer" aria-expanded="false" aria-controls="drawer">Tools</button>
 </header>
 <main>
   <section class="panel" aria-label="Tools">
@@ -158,12 +158,16 @@
     <h2>Book</h2>
     <div class="row"><button id="save" title="Save the book as a file">Save file</button></div>
     <div class="row"><button id="open" title="Open a saved book">Open file</button></div>
-    <div class="row"><button id="gif" title="Save the animation as a GIF">Make GIF</button><select id="gifscale" title="GIF size"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select><button id="video" title="Save the animation and its sound as a webm video">Make video</button></div>
+    <div class="row"><button id="gif" title="Save the animation as a GIF">Make GIF</button><select id="gifscale" title="GIF size"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option></select><button id="video" title="Save the animation and its sound as a webm video">Make video</button></div>
     <div class="row"><button id="pagepng" title="Save the current page as a PNG">Page PNG</button><button id="sprite" title="Save all pages as one sprite sheet PNG">Sprite sheet</button></div>
     <div class="row"><button id="new" title="Start an empty book">New book</button></div>
     <input type="file" id="file" accept=".json,application/json">
   </section>
 </main>
+<div id="drawer" aria-label="Tools drawer" aria-hidden="true">
+  <div class="drawerhead"><strong>Tools</strong><button id="drawerclose" title="Close the tools drawer">Close</button></div>
+  <div id="drawerscroll"></div>
+</div>
 <footer>
   <div id="bar">
     <button id="first" title="First page (Home)">|&lt;</button><button id="prev" title="Page before (Left)">&lt;</button>

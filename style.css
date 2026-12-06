@@ -101,3 +101,34 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .empty { color: #fff; margin: 0; }
 #title { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 14px; }
 header > button { margin-bottom: 14px; }
+
+/* phone layout: large page, tools in a bottom drawer, finger-sized buttons */
+#drawertoggle { display: none; }
+#drawer { display: none; }
+body.mobile { font-size: 15px; }
+body.mobile header { height: 58px; gap: 6px; padding: 4px 8px 0; align-items: center; }
+body.mobile #bunny { width: 44px; height: 48px; }
+body.mobile header h1 { display: none; }
+body.mobile #title { max-width: 150px; }
+body.mobile #say { display: none; }
+body.mobile header > button { margin-bottom: 0; font-size: 12px; padding: 6px 8px; }
+body.mobile #drawertoggle { display: inline-block; }
+body.mobile main { padding: 0 4px; gap: 0; }
+body.mobile footer { padding: 4px 4px 6px; gap: 4px; }
+body.mobile #bar { flex-wrap: nowrap; overflow-x: auto; padding: 6px; }
+body.mobile #bar button, body.mobile #bar select { flex: none; min-height: 44px; min-width: 44px; padding: 6px 10px; }
+body.mobile #bar summary { min-height: 44px; display: flex; align-items: center; padding: 6px 10px; }
+body.mobile #speed { width: 100px; }
+body.mobile #strip { height: 64px; }
+body.mobile button, body.mobile select, body.mobile .dot, body.mobile .pat { min-height: 40px; }
+body.mobile .dot, body.mobile .pat { min-width: 40px; width: 40px; height: 40px; }
+body.mobile .sw { min-width: 48px; height: 40px; }
+body.mobile #gallery .top input, body.mobile #gallery .top select { min-height: 40px; }
+body.mobile #drawer { display: flex; flex-direction: column; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; max-height: 64vh; background: var(--card); border-top: 3px solid var(--deep); border-radius: 18px 18px 0 0; transform: translateY(110%); visibility: hidden; transition: transform .2s, visibility .2s; }
+body.mobile.drawer-open #drawer { transform: translateY(0); visibility: visible; }
+.drawerhead { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 2px solid var(--line); }
+.drawerhead strong { flex: 1; color: var(--deep); }
+body.mobile #drawerscroll { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
+body.mobile #drawerscroll .panel { width: 270px; min-width: 270px; max-height: 52vh; flex: none; overflow: auto; }
+body.mobile #pagemenu[open] button { position: fixed; left: 8px; bottom: 80px; z-index: 60; }
+body.mobile #help, body.mobile #settings { padding: 8px; }

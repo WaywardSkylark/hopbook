@@ -30,7 +30,7 @@ let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
 let helpBack = 'splash', walkStep = 0, walkDone = false;
-let traceGray = null, traceLevel = 128, traceDither = false, traceSnap = false;
+let traceGray = null, tracePage = -1, traceLevel = 128, traceDither = false, traceSnap = false;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
 let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
@@ -158,7 +158,7 @@ function traceBits(gray, threshold, dither) {
   return out;
 }
 function traceApply() {
-  if (!traceGray) return say('Choose a picture to trace first.');
+  if (!traceGray || tracePage !== cur) return say('Choose a picture to trace first.');
   if (!needShown(1)) return;
   doc.pages[cur].l[1].set(traceBits(traceGray, traceLevel, traceDither)); layer = 1; changed();
   say('Picture traced into the back layer. Use the level slider or Undo to adjust it.');
@@ -175,7 +175,7 @@ function importTrace(file) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, r.x, r.y, r.w, r.h);
       const d = g.getImageData(0, 0, W, H).data; traceGray = new Uint8Array(N);
       for (let i = 0; i < N; i++) traceGray[i] = Math.round(.299 * d[i * 4] + .587 * d[i * 4 + 1] + .114 * d[i * 4 + 2]);
-      traceLevel = +$('tracelevel').value; traceDither = $('tracedither').checked; traceSnap = false;
+      traceLevel = +$('tracelevel').value; traceDither = $('tracedither').checked; traceSnap = false; tracePage = cur;
       snap(); traceApply(); refresh();
     };
     img.onerror = () => say('That picture could not be read.');
@@ -500,8 +500,12 @@ function refresh() {
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
+function fitScale(w, h, mobile) {
+  const raw = Math.min((w - 16) / W, (h - 24) / H);
+  return mobile ? Math.max(.5, raw) : Math.max(1, Math.floor(raw));
+}
 function fit() {
-  const st = $('stage'), k = Math.max(1, Math.floor(Math.min((st.clientWidth - 16) / W, (st.clientHeight - 24) / H)));
+  const st = $('stage'), k = fitScale(st.clientWidth, st.clientHeight, document.body.classList.contains('mobile'));
   cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px';
   applyZoom();
 }
@@ -532,6 +536,25 @@ function setZoom(z) {
   zoomTo(z, st.left + st.width / 2 + panX, st.top + st.height / 2 + panY);
 }
 
+// ---- phone layout: a bottom drawer holds the panels, and the page uses the width it has ----
+const mobileQuery = window.matchMedia('(max-width: 600px)');
+let drawerOpen = false;
+function layoutForScreen(mobile = mobileQuery.matches) {
+  const mainEl = document.querySelector('main'), stageEl = $('stage');
+  const toolsPanel = document.querySelector('.panel[aria-label="Tools"]'), layersPanel = document.querySelector('.panel[aria-label="Layers"]');
+  document.body.classList.toggle('mobile', mobile);
+  if (mobile) { if (toolsPanel.parentElement !== $('drawerscroll')) $('drawerscroll').append(toolsPanel, layersPanel); }
+  else {
+    if (toolsPanel.parentElement === $('drawerscroll')) { mainEl.insertBefore(toolsPanel, stageEl); mainEl.appendChild(layersPanel); }
+    drawerOpen = false; document.body.classList.remove('drawer-open'); $('drawertoggle').setAttribute('aria-expanded', 'false'); $('drawer').setAttribute('aria-hidden', 'true');
+  }
+  fit();
+}
+function toggleDrawer() {
+  if (!document.body.classList.contains('mobile')) return;
+  drawerOpen = !drawerOpen; document.body.classList.toggle('drawer-open', drawerOpen);
+  $('drawertoggle').setAttribute('aria-expanded', String(drawerOpen)); $('drawer').setAttribute('aria-hidden', String(!drawerOpen));
+}
 // ---- pointer ----
 let stroke = null;
 const SHAPES = ['line', 'box', 'oval'];
@@ -615,7 +638,8 @@ function playEffect(name, dest) {
   }
   o.start(t);
 }
-function playPageSounds() { for (const e of soundForPage(doc.pages[cur])) { try { playEffect(e, soundDest); } catch (err) {} } }
+function playbackSounds() { return videoActive ? pageEffects(doc.pages[cur]) : soundForPage(doc.pages[cur]); }
+function playPageSounds() { for (const e of playbackSounds()) { try { playEffect(e, soundDest); } catch (err) {} } }
 // The recorded track follows one pass of the book, so its time offsets come from the same holds and bounce order.
 function pageTimes() {
   const n = doc.pages.length, order = [];
@@ -838,6 +862,7 @@ let ticker = null, shows = [];
 function showOn(c, book) { shows.push({ c: c.getContext('2d'), im: c.getContext('2d').createImageData(W, H), book, i: 0 }); paint(shows[shows.length - 1].c, shows[shows.length - 1].im, indices(book.pages[0]), book.paper); }
 function screen(name) {
   stop(); saveNow(); clearInterval(ticker); shows = []; document.body.dataset.screen = name;
+  if (name !== 'editor') { drawerOpen = false; document.body.classList.remove('drawer-open'); $('drawertoggle').setAttribute('aria-expanded', 'false'); $('drawer').setAttribute('aria-hidden', 'true'); }
   if (name === 'splash') buildSplash();
   else if (name === 'gallery') buildGallery();
   else if (name === 'help') $('h-back').focus();
@@ -847,7 +872,7 @@ function screen(name) {
 }
 function openBook(b) {
   saveNow(); doc = b; readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id;
-  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; traceGray = null; screen('editor');
+  sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; traceGray = null; tracePage = -1; screen('editor');
   say(readOnly ? 'This book is locked: you can look, play and export it, but not change it.' : 'Draw a little on each page, then press Play and watch it hop.');
 }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
@@ -1024,6 +1049,7 @@ on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
 on('s-settings', () => screen('settings')); on('set-back', () => screen('splash'));
+on('drawertoggle', toggleDrawer); on('drawerclose', toggleDrawer);
 ['set-left', 'set-sound', 'set-motion', 'set-ghost', 'set-after'].forEach(id => $(id).onchange = () => {
   settings.left = $('set-left').checked; settings.sound = $('set-sound').checked; settings.reduce = $('set-motion').checked;
   settings.ghostBack = +$('set-ghost').value; settings.ghostAhead = $('set-after').checked;
@@ -1072,7 +1098,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.remove('panready'); } });
 addEventListener('blur', () => { spaceDown = false; panning = null; cv.classList.remove('panready', 'panning'); });
-addEventListener('resize', fit); addEventListener('pagehide', saveNow);
+addEventListener('resize', layoutForScreen); mobileQuery.addEventListener('change', () => layoutForScreen()); addEventListener('pagehide', saveNow);
 { const big = $('bunny').cloneNode(true); big.removeAttribute('id'); big.classList.add('bigbunny'); $('bigbunny').replaceWith(big); }
 
 // ---- self-check: index.html?selftest writes PASS or FAIL and a sample GIF into the page ----
@@ -1297,6 +1323,9 @@ function selftest() {
   cur = 0; refresh(); $('removetrack').click();
   ok('removing the track clears it from the book', !doc.audio && $('say').textContent === 'Recorded track removed.');
   ok('the video exporter picks a webm codec and reports when it cannot', pickVideoMime(t => t.indexOf('vp8') >= 0) === 'video/webm;codecs=vp8,opus' && pickVideoMime(() => false) === null && $('video').textContent === 'Make video');
+  doc = { id: 'mutevideo', name: 'Muted video', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; doc.pages[0].s = [true, false, true]; muted = true; videoActive = false;
+  const quiet = playbackSounds(); videoActive = true; const loud = playbackSounds(); videoActive = false; muted = false;
+  ok('muting the editor does not silence a video export', quiet.length === 0 && loud.join() === 'boing,squeak');
   doc = { id: 'rbc', name: 'Review BC', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
   cur = 0; undoS = []; holdSnap = false;
   $('hold').value = '2'; $('hold').dispatchEvent(new Event('input'));
@@ -1342,11 +1371,11 @@ function selftest() {
   ok('tracing makes dark pixels ink and light pixels paper', tbBlack.every(v => v === 1) && tbWhite.every(v => v === 0));
   ok('the dither option spreads a mid grey into ink dots', tbPlain.every(v => v === 0) && tbDither.some(v => v === 1));
   doc = { id: 'trace', name: 'Trace', paper: 0, speed: 5, loop: true, pages: [blankPage()] };
-  cur = 0; layer = 0; undoS = []; traceGray = black; traceLevel = 128; traceDither = false; snap(); traceApply();
+  cur = 0; layer = 0; undoS = []; traceGray = black; tracePage = 0; traceLevel = 128; traceDither = false; snap(); traceApply();
   ok('a trace goes into the back layer and selects it', layer === 1 && doc.pages[0].l[1][0] === 1 && doc.pages[0].l[1].reduce((q, v) => q + v, 0) === N);
   swapHistory(undoS, redoS);
   ok('a trace can be undone', doc.pages[0].l[1][0] === 0);
-  traceGray = null; layer = 0; traceLevel = 128; traceDither = false; traceSnap = false;
+  traceGray = null; tracePage = -1; layer = 0; traceLevel = 128; traceDither = false; traceSnap = false;
   ok('the trace controls are there', !!$('trace') && !!$('tracelevel') && !!$('tracedither') && !!$('tracefile'));
   ok('the help page lists every tool and key', document.querySelectorAll('#help dt').length >= 25 && $('help').textContent.includes('Space') && $('help').textContent.includes('Ctrl+Z') && !!$('s-help') && !!$('e-help') && !!$('h-back'));
   let walkStart = false, walkEnd = false;
@@ -1365,6 +1394,14 @@ function selftest() {
   $('mute').click();
   ok('settings can be opened from the title page', !!$('s-settings') && !!$('set-back') && !!$('settings'));
   settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false;
+  const phoneScale = fitScale(390, 700, true), deskScale = fitScale(390, 700, false);
+  ok('a phone uses the full width for the page', phoneScale > 1.46 && deskScale === 1 && fitScale(1000, 800, false) > 1);
+  const toolsPanel = document.querySelector('.panel[aria-label="Tools"]');
+  layoutForScreen(true);
+  toggleDrawer();
+  ok('a phone moves the panels into a tools drawer', document.body.classList.contains('mobile') && toolsPanel.parentElement.id === 'drawerscroll' && document.body.classList.contains('drawer-open') && $('drawertoggle').getAttribute('aria-expanded') === 'true');
+  toggleDrawer(); layoutForScreen(false);
+  ok('leaving the phone layout puts the panels back and keeps move buttons', !document.body.classList.contains('mobile') && toolsPanel.parentElement.tagName === 'MAIN' && !!$('moveearlier') && !!$('movelater') && !!$('drawerclose'));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
@@ -1390,5 +1427,6 @@ function selftest() {
   const gifs = [doc, ...ex].map(b => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); });
   document.body.innerHTML = `<pre id="selftest">${t.some(x => x.startsWith('FAIL')) ? 'FAIL' : 'PASS'}\n${t.join('\n')}\n${gifs.join('\n')}</pre>`;
 }
+layoutForScreen();
 if (location.search === '?selftest') selftest();
 else { screen('splash'); openDb(() => { if (document.body.dataset.screen === 'splash') screen('splash'); }); }   // the title page shows at once; "carry on" appears when the saved books are read
