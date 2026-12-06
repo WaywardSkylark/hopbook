@@ -35,6 +35,35 @@ let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = fa
 let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
+const SETTINGS_KEY = 'hopbook.settings';
+const SETTINGS_DEFAULT = { left: false, sound: true, reduce: false, ghostBack: 1, ghostAhead: false };
+let settings = { ...SETTINGS_DEFAULT };
+function loadSettings() {
+  const out = { ...SETTINGS_DEFAULT };
+  try {
+    const j = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    if (typeof j.left === 'boolean') out.left = j.left;
+    if (typeof j.sound === 'boolean') out.sound = j.sound;
+    if (typeof j.reduce === 'boolean') out.reduce = j.reduce;
+    if (Number.isInteger(j.ghostBack) && j.ghostBack >= 1 && j.ghostBack <= 3) out.ghostBack = j.ghostBack;
+    if (typeof j.ghostAhead === 'boolean') out.ghostAhead = j.ghostAhead;
+  } catch (e) {}
+  return out;
+}
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
+function applySettings() {
+  document.body.classList.toggle('lefty', !!settings.left);
+  document.body.classList.toggle('reduce-motion', !!settings.reduce);
+  muted = !settings.sound;
+  ghostBack = settings.ghostBack; ghostAhead = !!settings.ghostAhead;
+  if (audioEl) audioEl.muted = muted;
+}
+function syncSettings() {
+  $('set-left').checked = !!settings.left; $('set-sound').checked = !!settings.sound;
+  $('set-motion').checked = !!settings.reduce; $('set-ghost').value = String(settings.ghostBack);
+  $('set-after').checked = !!settings.ghostAhead;
+}
+settings = loadSettings(); applySettings(); syncSettings();
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
@@ -812,6 +841,7 @@ function screen(name) {
   if (name === 'splash') buildSplash();
   else if (name === 'gallery') buildGallery();
   else if (name === 'help') $('h-back').focus();
+  else if (name === 'settings') { syncSettings(); $('set-back').focus(); }
   else { fit(); rebuildStrip(); refresh(); maybeWalk(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
@@ -972,7 +1002,7 @@ EFFECTNAMES.forEach((name, i) => on('snd' + i, () => {
   const f = soundFlags(doc.pages[cur]); f[i] = !f[i]; snap(); doc.pages[cur].s = f; changed();
   say(name + (f[i] ? ' will play when this page shows.' : ' is off on this page.'));
 }));
-on('mute', () => { muted = !muted; if (audioEl) audioEl.muted = muted; say(muted ? 'Sound muted.' : 'Sound on.'); refresh(); });
+on('mute', () => { muted = !muted; settings.sound = !muted; saveSettings(); if (audioEl) audioEl.muted = muted; say(muted ? 'Sound muted.' : 'Sound on.'); refresh(); });
 on('record', () => { if (recActive) { endRecording(); stop(); say('Recording stopped.'); } else startRecording(); });
 on('removetrack', () => { if (!doc.audio) return say('There is no recorded track.'); if (audioEl) audioEl.pause(); doc.audio = null; changed(); say('Recorded track removed.'); });
 on('pingpong', () => { doc.pingpong = !doc.pingpong; changed(); say(doc.pingpong ? 'There and back on: play goes forward then back.' : 'There and back off: play only goes forward.'); });
@@ -993,6 +1023,12 @@ on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say
 on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
+on('s-settings', () => screen('settings')); on('set-back', () => screen('splash'));
+['set-left', 'set-sound', 'set-motion', 'set-ghost', 'set-after'].forEach(id => $(id).onchange = () => {
+  settings.left = $('set-left').checked; settings.sound = $('set-sound').checked; settings.reduce = $('set-motion').checked;
+  settings.ghostBack = +$('set-ghost').value; settings.ghostAhead = $('set-after').checked;
+  saveSettings(); applySettings(); refresh();
+});
 on('walknext', nextWalk); on('walkskip', finishWalk);
 $('g-search').oninput = e => { galleryQuery = e.target.value; buildGallery(); };
 $('g-sort').onchange = e => { gallerySort = e.target.value; buildGallery(); };
@@ -1318,6 +1354,17 @@ function selftest() {
   walkStart = walkSeen(); finishWalk(); walkEnd = walkSeen();
   try { localStorage.removeItem('hopbook.walked'); } catch (e) {}
   ok('the first-visit walk has five steps and remembers being finished', WALK.length === 5 && !walkStart && walkEnd && $('walkskip').textContent === 'Skip' && !!$('walknext'));
+  settings = { left: true, sound: false, reduce: true, ghostBack: 3, ghostAhead: true }; applySettings(); syncSettings();
+  ok('settings apply the left-handed, sound, motion and ghost defaults', document.body.classList.contains('lefty') && document.body.classList.contains('reduce-motion') && muted && ghostBack === 3 && ghostAhead === true && $('set-left').checked && !$('set-sound').checked && $('set-ghost').value === '3');
+  saveSettings(); const loadedSettings = loadSettings();
+  ok('settings are kept in the browser', loadedSettings.left === true && loadedSettings.sound === false && loadedSettings.reduce === true && loadedSettings.ghostBack === 3 && loadedSettings.ghostAhead === true);
+  try { localStorage.removeItem(SETTINGS_KEY); } catch (e) {}
+  settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false; settings.sound = true;
+  $('mute').click();
+  ok('the mute button and the sound setting agree', muted === true && settings.sound === false && $('mute').textContent === 'Sound on');
+  $('mute').click();
+  ok('settings can be opened from the title page', !!$('s-settings') && !!$('set-back') && !!$('settings'));
+  settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];

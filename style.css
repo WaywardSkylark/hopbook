@@ -58,9 +58,14 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 .screen { display: none; flex: 1; min-height: 0; }
 body[data-screen=splash] #splash, body[data-screen=gallery] #gallery, body[data-screen=help] #help, body[data-screen=settings] #settings { display: flex; }
 body:not([data-screen=editor]) > header, body:not([data-screen=editor]) > main, body:not([data-screen=editor]) > footer { display: none; }
-#help { flex-direction: column; padding: 12px 16px; gap: 10px; overflow: auto; }
-#help .top { display: flex; align-items: center; gap: 10px; }
-#help .top h1 { margin: 0; }
+#help, #settings { flex-direction: column; padding: 12px 16px; gap: 10px; overflow: auto; }
+#help .top, #settings .top { display: flex; align-items: center; gap: 10px; }
+#help .top h1, #settings .top h1 { margin: 0; }
+.settingsbox { display: flex; flex-direction: column; gap: 10px; max-width: 430px; background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 16px; }
+.settingsbox label { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.settingsbox input[type=checkbox] { width: 20px; height: 20px; }
+body.lefty main { flex-direction: row-reverse; }
+body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; }
 .helpcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
 .helpcard { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 10px 14px; }
 .helpcard h2 { color: var(--deep); font-size: 14px; letter-spacing: 1px; margin: 4px 0 8px; text-transform: uppercase; }

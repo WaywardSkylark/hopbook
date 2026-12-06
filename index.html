@@ -17,6 +17,7 @@
       <button id="s-new">New book</button>
       <button id="s-gal">Gallery</button>
       <button id="s-help">Help</button>
+      <button id="s-settings">Settings</button>
     </div>
   </div>
   <figure><canvas id="s-show" class="show" width="256" height="192"></canvas><figcaption id="s-cap"></figcaption></figure>
@@ -30,6 +31,16 @@
   <input type="file" id="g-file" accept=".json,application/json">
   <h2>Your books</h2><p class="empty" id="g-none" hidden>Nothing here yet. Start a new book, or open a copy of an example below.</p><div class="grid" id="g-mine"></div>
   <h2>Examples</h2><div class="grid" id="g-ex"></div>
+</section>
+<section id="settings" class="screen" aria-label="Settings">
+  <div class="top"><h1>Settings</h1><span class="spacer"></span><button id="set-back">Back</button></div>
+  <div class="settingsbox">
+    <label><input type="checkbox" id="set-left"> Left-handed layout</label>
+    <label><input type="checkbox" id="set-sound"> Sounds</label>
+    <label><input type="checkbox" id="set-motion"> Reduced motion</label>
+    <label>Ghost pages back <select id="set-ghost" title="Default ghost depth"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+    <label><input type="checkbox" id="set-after"> Ghost the page after too</label>
+  </div>
 </section>
 <section id="help" class="screen" aria-label="Help">
   <div class="top"><h1>Help</h1><span class="spacer"></span><button id="h-back">Back</button></div>
