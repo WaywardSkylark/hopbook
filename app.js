@@ -655,6 +655,22 @@ function fromFile(text) {                                   // a file from outsi
 }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 const gifDelay = p => Math.max(2, Math.round(100 / FPS[doc.speed] * holdOf(p)));
+function pageCanvas(p, paper = doc.paper, hide = hidden) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), im = g.createImageData(W, H);
+  paint(g, im, indices(p, null, hide), paper);
+  return c;
+}
+const sheetLayout = n => ({ cols: Math.ceil(Math.sqrt(n)), rows: Math.ceil(n / Math.ceil(Math.sqrt(n))) });
+function downloadCanvas(name, c) { c.toBlob(blob => { if (blob) download(name, blob); }, 'image/png'); }
+function currentPagePNG() { downloadCanvas(fileName() + '-page-' + (cur + 1) + '.png', pageCanvas(doc.pages[cur])); say('Page ' + (cur + 1) + ' saved as a PNG.'); }
+function spriteSheetPNG() {
+  const n = doc.pages.length, { cols, rows } = sheetLayout(n);
+  const c = document.createElement('canvas'); c.width = W * cols; c.height = H * rows;
+  const g = c.getContext('2d');
+  doc.pages.forEach((p, i) => g.drawImage(pageCanvas(p), (i % cols) * W, Math.floor(i / cols) * H));
+  downloadCanvas(fileName() + '-sprite.png', c); say('All ' + n + ' pages saved as one sprite sheet.');
+}
 function gif(scale) {                                       // GIF89a, 8 colours, looping
   const w = W * scale, h = H * scale, out = [], pal = PAL[doc.paper], b16 = n => out.push(n & 255, n >> 8);
   for (const ch of 'GIF89a') out.push(ch.charCodeAt(0));
@@ -891,7 +907,12 @@ on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); 
 on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
 const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
 on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
-on('gif', () => { download(fileName() + '.gif', new Blob([gif(2)], { type: 'image/gif' })); say('GIF made: ' + doc.pages.length + ' pages at ' + FPS[doc.speed] + ' a second.'); });
+on('gif', () => {
+  const scale = +(document.getElementById('gifscale').value || 1);
+  download(fileName() + '.gif', new Blob([gif(scale)], { type: 'image/gif' }));
+  say('GIF made at ' + scale + 'x: ' + doc.pages.length + ' pages at ' + FPS[doc.speed] + ' a second.');
+});
+on('pagepng', currentPagePNG); on('sprite', spriteSheetPNG);
 on('video', makeVideo);
 on('open', () => $('file').click());
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const b = fromFile(t); saveNow(); keep(b); openBook(b); say('Opened ' + f.name + '.'); }).catch(err => { const m = 'Could not open that file (' + err.message + '). Nothing was changed.'; if (document.body.dataset.screen === 'editor') say(m); else alert(m); }); e.target.value = ''; };
@@ -1171,6 +1192,13 @@ function selftest() {
   ok('restored books get fresh ids and never overwrite the originals', parsedBackup[0].id !== 'bk1' && parsedBackup[1].id !== 'bk2' && parsedBackup[0].id !== parsedBackup[1].id);
   let badBackupCaught = false; try { parseBackup('{"hopbookBackup":1,"books":[{"hopbook":1}]}'); } catch (e) { badBackupCaught = true; }
   ok('a broken backup is refused before anything is added', badBackupCaught && !!$('g-backup') && !!$('g-restore'));
+  ok('the sprite sheet lays pages out in a square-ish grid', JSON.stringify(sheetLayout(1)) === '{"cols":1,"rows":1}' && JSON.stringify(sheetLayout(4)) === '{"cols":2,"rows":2}' && JSON.stringify(sheetLayout(5)) === '{"cols":3,"rows":2}' && JSON.stringify(sheetLayout(9)) === '{"cols":3,"rows":3}');
+  doc = { id: 'png', name: 'Png', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
+  doc.pages[0].l[0][0] = 1; doc.pages[1].l[0][3] = 1;
+  const pc = pageCanvas(doc.pages[0]), pcx = pc.getContext('2d').getImageData(0, 0, 1, 1).data, g1 = gif(1), g4 = gif(4);
+  ok('a page PNG is a full page render', pc.width === W && pc.height === H && pcx[0] === 42 && pcx[1] === 33);
+  ok('GIF export takes 1x, 2x and 4x sizes', (g1[6] | g1[7] << 8) === 256 && (g1[8] | g1[9] << 8) === 192 && (g4[6] | g4[7] << 8) === 1024 && (g4[8] | g4[9] << 8) === 768);
+  ok('the extra export controls are there', !!$('pagepng') && !!$('sprite') && document.querySelectorAll('#gifscale option').length === 3);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];

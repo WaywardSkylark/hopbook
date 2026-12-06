@@ -25,7 +25,8 @@ button { font: inherit; color: inherit; background: var(--cream); border: 2px so
 button:hover { border-color: var(--meadow); }
 button:active { border-bottom-width: 2px; transform: translateY(2px); }
 button.on { background: var(--meadow); border-color: var(--deep); color: #fff; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--carrot); outline-offset: 1px; }
+select { font: inherit; color: inherit; background: var(--cream); border: 2px solid var(--line); border-radius: 12px; padding: 6px 8px; }
 button:disabled { opacity: .45; cursor: default; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row > button { flex: 1; min-width: 0; }
