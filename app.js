@@ -67,6 +67,15 @@ function ask(title, value, done) { $('askh').textContent = title; $('askin').val
 $('askform').onsubmit = e => { e.preventDefault(); const f = askDone, t = $('askin').value; askDone = null; $('askbox').close(); if (f) f(t); };
 $('askno').onclick = () => { askDone = null; $('askbox').close(); };
 $('askbox').onclose = () => { if (!$('askbox').open) askDone = null; };
+// a message in the same style; with done() it is a question (Cancel beside the action), without it a notice
+let tellDone = null;
+function tell(message, action, done) {
+  $('tellp').textContent = message; $('tellok').textContent = action || 'OK'; $('tellno').hidden = !done; tellDone = done || null;
+  $('tellbox').showModal(); (done ? $('tellno') : $('tellok')).focus();   // a question rests on Cancel, so Enter cannot delete by accident
+}
+$('tellok').onclick = () => { const f = tellDone; tellDone = null; $('tellbox').close(); if (f) f(); };
+$('tellno').onclick = () => { tellDone = null; $('tellbox').close(); };
+$('tellbox').onclose = () => { if (!$('tellbox').open) tellDone = null; };
 const cleanLine = t => t.replace(/[\r\n]+/g, ' ');
 function askText() { ask('Text to place', textValue || 'Hello', t => { if (!t) return; textValue = cleanLine(t); tool = 'text'; say(TIPS.text); refresh(); }); }
 function askName(b, done) { ask('Name for this book', b.name, t => { if (t.trim()) { b.name = t.trim().slice(0, 60); done(); } }); }
@@ -1041,9 +1050,9 @@ function parseBackup(text) {
 }
 function restoreBackup(text) {
   let books;
-  try { books = parseBackup(text); } catch (err) { alert('Could not restore that backup (' + err.message + '). Nothing was added.'); return; }
+  try { books = parseBackup(text); } catch (err) { tell('Could not restore that backup (' + err.message + '). Nothing was added.'); return; }
   books.forEach(b => { b.locked = false; store.put(b); });
-  alert('Restored ' + books.length + ' book' + (books.length > 1 ? 's' : '') + '.');
+  tell('Restored ' + books.length + ' book' + (books.length > 1 ? 's' : '') + '.');
   buildGallery();
 }
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
@@ -1198,7 +1207,7 @@ function card(b, mine) {
     btn('Duplicate', () => { const c2 = copyOf(b, (b.name + ' copy').slice(0, 60)); store.put(c2); buildGallery(); }, 'Make a copy of this book');
     btn('Rename', () => { if (!b.locked) askName(b, () => { store.put(b); buildGallery(); }); }, b.locked ? 'Unlock the book to rename it' : 'Change its name', b.locked);
     btn(b.locked ? 'Unlock' : 'Lock', () => { b.locked = !b.locked; store.put(b); buildGallery(); }, b.locked ? 'Let this book be changed again' : 'Make this book read-only until unlocked');
-    btn('Delete', () => { if (b.locked) { alert('Unlock "' + b.name + '" before deleting it.'); return; } if (confirm('Delete "' + b.name + '"? This cannot be undone.')) { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); } }, b.locked ? 'Unlock the book to delete it' : 'Remove it for good', b.locked);
+    btn('Delete', () => { if (b.locked) { tell('Unlock "' + b.name + '" before deleting it.'); return; } tell('Delete "' + b.name + '"? This cannot be undone.', 'Delete', () => { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); }); }, b.locked ? 'Unlock the book to delete it' : 'Remove it for good', b.locked);
   } else btn('Open a copy', open, 'Makes your own copy to play with; the example stays as it is');
   d.append(c, n, m, r); showOn(c, b); return d;
 }
@@ -1480,7 +1489,7 @@ on('g-backup', () => store.all(list => download('hopbook-backup.json', new Blob(
 on('g-restore', () => $('g-file').click());
 $('g-file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(restoreBackup).catch(err => alert('Could not read that backup (' + err.message + '). Nothing was added.'));
+  f.text().then(restoreBackup).catch(err => tell('Could not read that backup (' + err.message + '). Nothing was added.'));
   e.target.value = '';
 };
 on('s-new', newBookAsked); on('g-new', newBookAsked); on('g-open', () => $('file').click());
@@ -1495,7 +1504,7 @@ on('gif', () => {
 on('pagepng', currentPagePNG); on('sprite', spriteSheetPNG);
 on('video', makeVideo);
 on('open', () => $('file').click());
-$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const b = fromFile(t); saveNow(); keep(b); openBook(b); say('Opened ' + f.name + '.'); }).catch(err => { const m = 'Could not open that file (' + err.message + '). Nothing was changed.'; if (document.body.dataset.screen === 'editor') say(m); else alert(m); }); e.target.value = ''; };
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { const b = fromFile(t); saveNow(); keep(b); openBook(b); say('Opened ' + f.name + '.'); }).catch(err => { const m = 'Could not open that file (' + err.message + '). Nothing was changed.'; if (document.body.dataset.screen === 'editor') say(m); else tell(m); }); e.target.value = ''; };
 addEventListener('keydown', e => {
   if (document.body.dataset.screen !== 'editor' || (e.target.tagName === 'INPUT' && e.target.type !== 'range')) return;
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
@@ -1733,6 +1742,12 @@ function selftest() {
   $('viewopen').click();
   ok('the gallery viewer plays a book at its own size, stops at the end and can hand over to the editor', vStart && vSteps && vStopped && vOpened && !$('viewer').open && view === null);
   ok('every gallery card has a Play button', card(vb, true).querySelector('button').textContent === 'Play' && card(examples()[0], false).querySelector('button').textContent === 'Play');
+  let told = 0; tell('Delete "x"? This cannot be undone.', 'Delete', () => { told++; });
+  const tellAsk = $('tellbox').open && !$('tellno').hidden && $('tellok').textContent === 'Delete' && document.activeElement === $('tellno');
+  $('tellno').click(); const tellKept = told === 0 && !$('tellbox').open;
+  tell('Delete?', 'Delete', () => { told++; }); $('tellok').click();
+  tell('Just so you know.'); const tellNote = $('tellno').hidden && $('tellok').textContent === 'OK'; $('tellok').click();
+  ok('the message popup asks before deleting and only acts on its own button', tellAsk && tellKept && told === 1 && tellNote && !$('tellbox').open);
   let effectsRun = !window.OfflineAudioContext; if (!effectsRun) { try { const oc = new OfflineAudioContext(1, 4410, 44100); EFFECTS.forEach(e => playEffect(e, null, oc)); effectsRun = true; } catch (e) {} }
   ok('each sound effect can be made without an error', effectsRun);
   muted = false; const soundsOn = soundForPage(doc.pages[0]); muted = true; const soundsOff = soundForPage(doc.pages[0]); muted = false;

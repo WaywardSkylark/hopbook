@@ -249,3 +249,4 @@ dialog .row { display: flex; gap: 8px; flex-wrap: wrap; }
 #viewcv { display: block; margin: 8px auto; image-rendering: pixelated; width: auto; height: auto; min-width: min(384px, 80vw); max-width: 84vw; max-height: 58vh; object-fit: contain; border: 3px solid var(--deep); border-radius: 10px; background: var(--cream); }
 #viewer p { text-align: center; margin: 0 0 10px; }
 #viewer .row { justify-content: center; }
+#tellp { font-size: 16px; font-weight: 700; margin: 2px 0 14px; max-width: 360px; }
