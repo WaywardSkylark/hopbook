@@ -22,9 +22,11 @@
 </section>
 <section id="gallery" class="screen" aria-label="Gallery">
   <div class="top"><h1>Gallery</h1><button id="g-new">New book</button><button id="g-open">Open file</button>
+    <button id="g-backup" title="Write all your books into one file">Back up everything</button><button id="g-restore" title="Read books back from a backup file">Restore</button>
     <input id="g-search" type="search" placeholder="Search books" title="Search your books by name">
     <select id="g-sort" title="Sort the books"><option value="newest">Newest first</option><option value="name">By name</option></select>
     <span class="spacer"></span><button id="g-back">Title page</button></div>
+  <input type="file" id="g-file" accept=".json,application/json">
   <h2>Your books</h2><p class="empty" id="g-none" hidden>Nothing here yet. Start a new book, or open a copy of an example below.</p><div class="grid" id="g-mine"></div>
   <h2>Examples</h2><div class="grid" id="g-ex"></div>
 </section>

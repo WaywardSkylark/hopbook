@@ -50,7 +50,7 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 #pagemenu[open] summary { border-color: var(--meadow); }
 #pagemenu button { position: absolute; bottom: calc(100% + 6px); left: 0; white-space: nowrap; z-index: 5; }
 .big { font-size: 16px; padding: 6px 14px; }
-#file { display: none; }
+#file, #g-file { display: none; }
 @media (max-width: 760px) { main { flex-wrap: wrap; overflow: auto; } .panel { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; } #say { display: none; } }
 @media (prefers-reduced-motion: reduce) { body.playing #bunny .ear, #bunny.hop, .bigbunny .ear.l, .bigbunny .ear.r, #splash .title { animation: none; } }
 /* title page and gallery */

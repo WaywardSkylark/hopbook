@@ -623,11 +623,25 @@ function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) 
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
 const MAXTRACK = 12 * 1024 * 1024;
 const trackTooBig = audio => audio.length > MAXTRACK;
-const toFile = () => {
-  const j = { hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) };
-  if (doc.audio) j.audio = doc.audio;
-  return JSON.stringify(j);
-};
+function packBook(b) {
+  const j = { hopbook: 1, name: b.name, w: W, h: H, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, pages: b.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) };
+  if (b.audio) j.audio = b.audio;
+  return j;
+}
+const toFile = () => JSON.stringify(packBook(doc));
+function backupText(list) { return JSON.stringify({ hopbookBackup: 1, books: list.map(packBook) }); }
+function parseBackup(text) {
+  const j = JSON.parse(text);
+  if (j.hopbookBackup !== 1 || !Array.isArray(j.books) || !j.books.length) throw new Error('not a Hopbook backup');
+  return j.books.map(b => fromFile(JSON.stringify(b)));
+}
+function restoreBackup(text) {
+  let books;
+  try { books = parseBackup(text); } catch (err) { alert('Could not restore that backup (' + err.message + '). Nothing was added.'); return; }
+  books.forEach(b => { b.locked = false; store.put(b); });
+  alert('Restored ' + books.length + ' book' + (books.length > 1 ? 's' : '') + '.');
+  buildGallery();
+}
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
@@ -866,6 +880,13 @@ on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 $('g-search').oninput = e => { galleryQuery = e.target.value; buildGallery(); };
 $('g-sort').onchange = e => { gallerySort = e.target.value; buildGallery(); };
+on('g-backup', () => store.all(list => download('hopbook-backup.json', new Blob([backupText(list)], { type: 'application/json' }))));
+on('g-restore', () => $('g-file').click());
+$('g-file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(restoreBackup).catch(err => alert('Could not read that backup (' + err.message + '). Nothing was added.'));
+  e.target.value = '';
+};
 on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
 on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
 const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
@@ -1142,6 +1163,14 @@ function selftest() {
   const unlockedCopy = copyOf(lockedBook, 'Locked copy');
   ok('a duplicate of a book is a new unlocked book', unlockedCopy.id !== lockedBook.id && !unlockedCopy.locked && unlockedCopy.name === 'Locked copy');
   readOnly = false;
+  const bk1 = { id: 'bk1', name: 'First', paper: 0, speed: 5, loop: true, pingpong: false, pages: [blankPage()], audio: 'data:audio/webm;base64,AAAA' };
+  bk1.pages[0].h = 3; bk1.pages[0].s = [true, false, false]; bk1.pages[0].l[0][7] = 1;
+  const bk2 = { id: 'bk2', name: 'Second', paper: 1, speed: 2, loop: false, pingpong: true, pages: [blankPage(), blankPage()] };
+  const parsedBackup = parseBackup(backupText([bk1, bk2]));
+  ok('a backup holds every book and its page details', parsedBackup.length === 2 && parsedBackup[0].name === 'First' && parsedBackup[1].name === 'Second' && holdOf(parsedBackup[0].pages[0]) === 3 && parsedBackup[0].pages[0].s[0] === true && parsedBackup[0].pages[0].l[0][7] === 1 && parsedBackup[0].audio === bk1.audio);
+  ok('restored books get fresh ids and never overwrite the originals', parsedBackup[0].id !== 'bk1' && parsedBackup[1].id !== 'bk2' && parsedBackup[0].id !== parsedBackup[1].id);
+  let badBackupCaught = false; try { parseBackup('{"hopbookBackup":1,"books":[{"hopbook":1}]}'); } catch (e) { badBackupCaught = true; }
+  ok('a broken backup is refused before anything is added', badBackupCaught && !!$('g-backup') && !!$('g-restore'));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
