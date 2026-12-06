@@ -57,17 +57,43 @@ function paint(target, im, idx, paper = doc.paper) {
 const draw = () => paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null));
 
 // ---- pages, undo ----
-function snap() { undoS.push({ i: cur, p: clonePage(doc.pages[cur]) }); if (undoS.length > 40) undoS.shift(); redoS = []; }
-function swapHistory(from, to) {
-  const s = from.pop(); if (!s || !doc.pages[s.i]) return;
-  to.push({ i: s.i, p: clonePage(doc.pages[s.i]) }); doc.pages[s.i] = s.p; cur = s.i; changed(true);
+// History is a list of steps: a page's contents before an edit, or the page order before a page was added or removed.
+// Pages are restored in place so earlier steps that remember the same page object stay correct.
+const UNDOSTEPS = 60;
+function record(step) { undoS.push(step); if (undoS.length > UNDOSTEPS) undoS.shift(); redoS = []; }
+function snapPage(i) { record({ t: 'page', i, p: clonePage(doc.pages[i]) }); }
+function snap() { snapPage(cur); }
+function restorePage(i, src) {
+  const p = doc.pages[i];
+  p.l[0].set(src.l[0]); p.l[1].set(src.l[1]); p.c = src.c.slice();
 }
-// shortcut: adding or removing pages forgets the undo history (indices would shift), upgrade if people lose work to it
-function structural() { undoS = []; redoS = []; changed(true); }
+function swapHistory(from, to) {
+  const s = from.pop(); if (!s) return;
+  if (s.t === 'pages') {
+    to.push({ t: 'pages', before: s.after, beforeCur: s.afterCur, after: s.before, afterCur: s.beforeCur });
+    doc.pages = s.before.slice(); cur = Math.min(s.beforeCur, doc.pages.length - 1);
+  } else {
+    if (!doc.pages[s.i]) return;
+    to.push({ t: 'page', i: s.i, p: clonePage(doc.pages[s.i]) });
+    restorePage(s.i, s.p); cur = s.i;
+  }
+  changed(true);
+}
+function pagesChanged(before, beforeCur) {
+  record({ t: 'pages', before, beforeCur, after: doc.pages.slice(), afterCur: cur });
+  changed(true);
+}
 function go(i) { cur = Math.max(0, Math.min(doc.pages.length - 1, i)); refresh(); }
 function addPage(p) {
   if (doc.pages.length >= MAXPAGES) return say('The book is full: ' + MAXPAGES + ' pages.');
-  doc.pages.splice(cur + 1, 0, p); cur++; structural(); hop();
+  const before = doc.pages.slice(), beforeCur = cur;
+  doc.pages.splice(cur + 1, 0, p); cur++;
+  pagesChanged(before, beforeCur); hop();
+}
+function removePage(i) {
+  const before = doc.pages.slice(), beforeCur = cur;
+  doc.pages.splice(i, 1); cur = Math.min(i, doc.pages.length - 1);
+  pagesChanged(before, beforeCur);
 }
 function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoundingClientRect(); b.classList.add('hop'); }
 function say(t) { $('say').textContent = t; }
@@ -314,7 +340,7 @@ on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
 on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
-on('del', () => { stop(); if (doc.pages.length < 2 || !confirm('Remove page ' + (cur + 1) + '? This cannot be undone.')) return; doc.pages.splice(cur, 1); cur = Math.min(cur, doc.pages.length - 1); structural(); });
+on('del', () => { stop(); if (doc.pages.length < 2 || !confirm('Remove page ' + (cur + 1) + '? You can undo this with Ctrl+Z.')) return; removePage(cur); });
 on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
@@ -354,6 +380,28 @@ function selftest() {
   ok('five examples, each 12 pages or more with something on every page', ex.length === 5 && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
   ok('making the examples leaves the brush alone', size === 8 && pat === 1);
   const c = copyOf(ex[0], 'Mine'); c.pages[0].l[0].fill(1); ok('a copy of an example does not change the example', c.id !== ex[0].id && !ex[0].pages[0].l[0].every(v => v));
+  const keepDoc = doc, keepCur = cur;
+  doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
+  cur = 0; undoS = []; redoS = [];
+  snap(); doc.pages[0].l[0][0] = 1; addPage(blankPage());
+  ok('adding a page keeps the undo history', undoS.length === 2 && doc.pages.length === 4);
+  swapHistory(undoS, redoS);
+  ok('undoing an added page removes it and goes back', doc.pages.length === 3 && cur === 0 && doc.pages[0].l[0][0] === 1);
+  swapHistory(undoS, redoS);
+  ok('undoing the stroke under it still works', doc.pages[0].l[0][0] === 0);
+  swapHistory(redoS, undoS); swapHistory(redoS, undoS);
+  ok('redo brings the stroke and the added page back', doc.pages.length === 4 && doc.pages[0].l[0][0] === 1);
+  doc = { id: 'r', name: 'Remove', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
+  cur = 2; undoS = []; redoS = []; doc.pages[2].l[1][5] = 1;
+  removePage(2); swapHistory(undoS, redoS);
+  ok('removing a page can be undone with its drawing', doc.pages.length === 3 && cur === 2 && doc.pages[2].l[1][5] === 1);
+  doc = { id: 's', name: 'Stale', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  cur = 0; undoS = []; redoS = []; addPage(blankPage()); go(0); snap(); doc.pages[0].l[0][1] = 1;
+  swapHistory(undoS, redoS); swapHistory(undoS, redoS);
+  ok('undoing an add after a later edit restores that page too', doc.pages.length === 2 && doc.pages[0].l[0][1] === 0);
+  doc = { id: 'l', name: 'Limit', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; undoS = []; for (let i = 0; i < 70; i++) snap();
+  ok('undo keeps at most 60 steps', undoS.length === 60);
+  doc = keepDoc; cur = keepCur; undoS = []; redoS = [];
   const gifs = [doc, ...ex].map(b => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); });
   document.body.innerHTML = `<pre id="selftest">${t.some(x => x.startsWith('FAIL')) ? 'FAIL' : 'PASS'}\n${t.join('\n')}\n${gifs.join('\n')}</pre>`;
 }
