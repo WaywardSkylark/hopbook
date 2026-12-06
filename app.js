@@ -61,6 +61,15 @@ const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const newBook = (size = PAGESIZES[0]) => ({ id: newId(), name: 'Untitled', paper: 0, w: size.w, h: size.h, speed: 12, rate: true, loop: true, pingpong: false, pages: [blankPage(size.w, size.h)] });
 function newBookAsked() { $('sizepick').showModal(); }
+// one small popup for a line of text (a name, the words for the Text tool); done() only runs on OK
+let askDone = null;
+function ask(title, value, done) { $('askh').textContent = title; $('askin').value = value; askDone = done; $('askbox').showModal(); $('askin').select(); }
+$('askform').onsubmit = e => { e.preventDefault(); const f = askDone, t = $('askin').value; askDone = null; $('askbox').close(); if (f) f(t); };
+$('askno').onclick = () => { askDone = null; $('askbox').close(); };
+$('askbox').onclose = () => { if (!$('askbox').open) askDone = null; };
+const cleanLine = t => t.replace(/[\r\n]+/g, ' ');
+function askText() { ask('Text to place', textValue || 'Hello', t => { if (!t) return; textValue = cleanLine(t); tool = 'text'; say(TIPS.text); refresh(); }); }
+function askName(b, done) { ask('Name for this book', b.name, t => { if (t.trim()) { b.name = t.trim().slice(0, 60); done(); } }); }
 PAGESIZES.forEach(s => {
   const b = document.createElement('button'), box = document.createElement('i'), n = document.createElement('b'), d = document.createElement('span');
   b.className = 'sizechoice'; b.title = s.name + ' page, ' + s.w + ' by ' + s.h;
@@ -511,6 +520,7 @@ function backTarget(screenName) {
 }
 function androidBack() {
   if ($('walk') && !$('walk').hidden) { finishWalk(); return true; }
+  const popup = document.querySelector('dialog[open]'); if (popup) { popup.close(); return true; }
   if (document.body.classList.contains('drawer-open')) { toggleDrawer(); return true; }
   const target = backTarget(document.body.dataset.screen);
   if (!target) return false;
@@ -808,7 +818,7 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
   if (tool === 'select') { beginSelect(x, y); return; }
   if (tool === 'text') {
-    if (!textValue) { const t = prompt('Text to place', 'Hello'); if (!t) return; textValue = t.replace(/[\r\n]+/g, ' '); }
+    if (!textValue) { askText(); return; }
     if (x >= 0 && y >= 0 && x < W && y < H) placeText(a, x, y);
     return;
   }
@@ -877,10 +887,11 @@ function audio() {
 }
 function pageEffects(p) { const f = soundFlags(p); return EFFECTS.filter((e, i) => f[i]); }
 const soundForPage = p => muted ? [] : pageEffects(p);
-function playEffect(name, dest) {
-  const c = audio(); if (!c) return;
+function playEffect(name, dest, c = audio()) {
+  if (!c) return;
   const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
   o.connect(g); g.connect(dest || c.destination); if (dest) g.connect(c.destination);
+  o.start(t);   // before any stop(): WebKit refuses a stop that comes first, and the sound was silent there
   if (name === 'boing') {
     o.type = 'sine'; o.frequency.setValueAtTime(480, t); o.frequency.exponentialRampToValueAtTime(150, t + .18);
     g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(.001, t + .24); o.stop(t + .25);
@@ -891,7 +902,6 @@ function playEffect(name, dest) {
     o.type = 'square'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(1350, t + .09);
     g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); o.stop(t + .13);
   }
-  o.start(t);
 }
 function playbackSounds() { return videoActive ? pageEffects(doc.pages[cur]) : soundForPage(doc.pages[cur]); }
 function playPageSounds() { for (const e of playbackSounds()) { try { playEffect(e, soundDest); } catch (err) {} } }
@@ -1182,15 +1192,51 @@ function card(b, mine) {
   m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + rateText(rateOf(b)) + ' · ' + size.name + (b.locked ? ' · locked' : '');
   const open = () => mine ? openBook(b) : (keep(copyOf(b, b.name)), openBook(doc));
   c.title = mine ? (b.locked ? 'Open (locked)' : 'Open') : 'Open a copy'; c.onclick = open;
+  btn('Play', () => viewBook(b, open, mine ? 'Open' : 'Open a copy'), 'Watch it play, without opening the editor');
   if (mine) {
     btn('Open', open, 'Open this book');
     btn('Duplicate', () => { const c2 = copyOf(b, (b.name + ' copy').slice(0, 60)); store.put(c2); buildGallery(); }, 'Make a copy of this book');
-    btn('Rename', () => { if (b.locked) return; const t = prompt('Name for this book', b.name); if (t && t.trim()) { b.name = t.trim().slice(0, 60); store.put(b); buildGallery(); } }, b.locked ? 'Unlock the book to rename it' : 'Change its name', b.locked);
+    btn('Rename', () => { if (!b.locked) askName(b, () => { store.put(b); buildGallery(); }); }, b.locked ? 'Unlock the book to rename it' : 'Change its name', b.locked);
     btn(b.locked ? 'Unlock' : 'Lock', () => { b.locked = !b.locked; store.put(b); buildGallery(); }, b.locked ? 'Let this book be changed again' : 'Make this book read-only until unlocked');
     btn('Delete', () => { if (b.locked) { alert('Unlock "' + b.name + '" before deleting it.'); return; } if (confirm('Delete "' + b.name + '"? This cannot be undone.')) { store.del(b.id); if (doc.id === b.id) { doc = newBook(); dirty = false; } buildGallery(); } }, b.locked ? 'Unlock the book to delete it' : 'Remove it for good', b.locked);
   } else btn('Open a copy', open, 'Makes your own copy to play with; the example stays as it is');
   d.append(c, n, m, r); showOn(c, b); return d;
 }
+let view = null;
+function viewPaint() { const v = view, s = bookSize(v.b); withPageSize(s.w, s.h, () => paint(v.g, v.im, indices(v.b.pages[v.i]), v.b.paper)); $('viewn').textContent = 'Page ' + (v.i + 1) + ' of ' + v.b.pages.length; }
+function viewSounds() { if (!muted) for (const e of pageEffects(view.b.pages[view.i])) { try { playEffect(e); } catch (err) {} } }
+function viewStop() {
+  const v = view; if (!v) return;
+  clearTimeout(v.timer); v.timer = 0; if (v.track) v.track.pause();
+  $('viewplay').textContent = 'Play'; $('viewplay').title = 'Play it from the first page';
+}
+function viewStep() { const v = view, s = nextStep(v.i, v.dir, v.b.pages.length - 1, !!v.b.pingpong, !!v.b.loop); if (s.stop) return false; v.i = s.cur; v.dir = s.dir; return true; }
+function viewTick() {
+  const v = view;
+  v.timer = setTimeout(() => { if (view !== v || !v.timer) return; if (!viewStep()) return viewStop(); viewPaint(); viewSounds(); viewTick(); }, 1000 / rateOf(v.b) * holdOf(v.b.pages[v.i]));
+}
+function viewPlay() {
+  const v = view; if (v.timer) return viewStop();
+  v.i = 0; v.dir = 1; viewPaint();
+  if (v.b.pages.length < 2) return;
+  viewSounds();
+  if (v.b.audio) { v.track = v.track || new Audio(v.b.audio); v.track.currentTime = 0; v.track.loop = !!v.b.loop; v.track.muted = muted; v.track.play().catch(() => {}); }
+  $('viewplay').textContent = 'Stop'; $('viewplay').title = 'Stop playing';
+  viewTick();
+}
+function viewBook(b, open, openLabel) {
+  const s = bookSize(b), c = $('viewcv'); c.width = s.w; c.height = s.h;
+  const g = c.getContext('2d');
+  view = { b, i: 0, dir: 1, timer: 0, track: null, g, im: g.createImageData(s.w, s.h), open };
+  $('viewh').textContent = b.name; $('viewopen').textContent = openLabel;
+  $('viewer').showModal(); viewPlay();
+}
+$('viewplay').onclick = () => viewPlay();
+// the close event arrives late, so the buttons tidy up at once; the event still covers Escape
+function viewEnd() { viewStop(); view = null; if ($('viewer').open) $('viewer').close(); }
+$('viewopen').onclick = () => { const f = view.open; viewEnd(); f(); };
+$('viewclose').onclick = viewEnd;
+$('viewer').onclose = () => { if (!$('viewer').open) viewEnd(); };
 function buildGallery() {
   shows = []; $('g-sort').value = gallerySort;
   const ex = galleryList(examples(), galleryQuery, 'name');
@@ -1367,11 +1413,7 @@ const TIPS = { pen: 'Pen: draw on the page. Try the patterns for shading.', eras
   text: 'Text: type a line, choose a size, then click where it should start. The preview follows your pointer.' };
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { tool = b.dataset.tool; say(TIPS[tool]); refresh(); });
 const textTool = document.querySelector('[data-tool=text]');
-textTool.onclick = () => {
-  const t = prompt('Text to place', textValue || 'Hello');
-  if (t === null) return;
-  textValue = t.replace(/[\r\n]+/g, ' '); tool = 'text'; say(TIPS.text); refresh();
-};
+textTool.onclick = askText;
 document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer = +b.dataset.layer; say(layer ? 'Back layer: good for scenery behind the action.' : 'Front layer: drawn over the back one.'); refresh(); });
 const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
@@ -1442,7 +1484,7 @@ $('g-file').onchange = e => {
   e.target.value = '';
 };
 on('s-new', newBookAsked); on('g-new', newBookAsked); on('g-open', () => $('file').click());
-on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
+on('title', () => askName(doc, () => changed()));
 const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
 on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
 on('gif', () => {
@@ -1678,6 +1720,21 @@ function selftest() {
   doc = { id: 'snd', name: 'Sound', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   doc.pages[0].s = [true, false, true]; doc.pages[1].s = [false, true, false];
   ok('page sounds are chosen per page', pageEffects(doc.pages[0]).join() === 'boing,squeak' && pageEffects(doc.pages[1]).join() === 'thump' && pageEffects(doc.pages[2]).length === 0);
+  let asked = null; ask('Name for this book', 'Old name', t => { asked = t; });
+  const askOpen = $('askbox').open && $('askh').textContent === 'Name for this book' && $('askin').value === 'Old name';
+  $('askin').value = 'New name'; $('askform').requestSubmit();
+  let cancelled = 'kept'; ask('Text to place', 'x', t => { cancelled = t; }); $('askno').click();
+  ok('the entry popup gives back the text on OK and nothing on Cancel', askOpen && asked === 'New name' && !$('askbox').open && cancelled === 'kept');
+  const vb = newBook(PAGESIZES[3]); vb.name = 'Viewer'; vb.loop = false; vb.pages.push(blankPage(180, 320), blankPage(180, 320)); let vOpened = false;
+  viewBook(vb, () => { vOpened = true; }, 'Open');
+  const vStart = $('viewer').open && $('viewcv').width === 180 && $('viewcv').height === 320 && $('viewplay').textContent === 'Stop' && $('viewn').textContent === 'Page 1 of 3';
+  const vSteps = viewStep() && view.i === 1 && viewStep() && view.i === 2 && !viewStep();
+  viewPlay(); const vStopped = $('viewplay').textContent === 'Play' && !view.timer;
+  $('viewopen').click();
+  ok('the gallery viewer plays a book at its own size, stops at the end and can hand over to the editor', vStart && vSteps && vStopped && vOpened && !$('viewer').open && view === null);
+  ok('every gallery card has a Play button', card(vb, true).querySelector('button').textContent === 'Play' && card(examples()[0], false).querySelector('button').textContent === 'Play');
+  let effectsRun = !window.OfflineAudioContext; if (!effectsRun) { try { const oc = new OfflineAudioContext(1, 4410, 44100); EFFECTS.forEach(e => playEffect(e, null, oc)); effectsRun = true; } catch (e) {} }
+  ok('each sound effect can be made without an error', effectsRun);
   muted = false; const soundsOn = soundForPage(doc.pages[0]); muted = true; const soundsOff = soundForPage(doc.pages[0]); muted = false;
   ok('master mute silences page sounds without changing them', soundsOn.length === 2 && soundsOff.length === 0 && pageEffects(doc.pages[0]).length === 2);
   cur = 0; doc.pages[0].s = [false, false, false]; $('snd1').click();

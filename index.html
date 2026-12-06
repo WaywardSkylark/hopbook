@@ -95,7 +95,7 @@
       <dt>Page sizes</dt><dd>New book asks for Classic, Wide, Square, Tall or Big; a book keeps its size for life.</dd>
       <dt>Make video</dt><dd>Save the animation and its sound as a webm.</dd>
       <dt>Save file / Open file</dt><dd>Keep a book as a .json file or open one.</dd>
-      <dt>Gallery</dt><dd>Search, sort, duplicate, lock, back up and restore your books.</dd>
+      <dt>Gallery</dt><dd>Play a book without opening the editor, and search, sort, duplicate, lock, back up and restore your books.</dd>
     </dl></div>
   </div>
 </section>
@@ -215,6 +215,19 @@
   <p>A book keeps its size for life.</p>
   <div id="sizechoices"></div>
   <form method="dialog"><button title="Go back without making a book">Cancel</button></form>
+</dialog>
+<dialog id="askbox" aria-labelledby="askh">
+  <form id="askform">
+    <h2 id="askh"></h2>
+    <input id="askin" type="text" maxlength="60" autocomplete="off" aria-labelledby="askh">
+    <div class="row"><button type="submit" class="go" title="Use this">OK</button><button type="button" id="askno" title="Leave it as it was">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="viewer" aria-labelledby="viewh">
+  <h2 id="viewh"></h2>
+  <canvas id="viewcv" width="256" height="192"></canvas>
+  <p id="viewn"></p>
+  <div class="row"><button id="viewplay" class="go"></button><button id="viewopen" title="Open it in the editor"></button><button id="viewclose" title="Back to the gallery">Close</button></div>
 </dialog>
 <script src="app.js"></script>
 </body>
