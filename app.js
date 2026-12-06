@@ -23,11 +23,11 @@ const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1],
 const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h: holdOf(p) });
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pages: [blankPage()] });
+const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pingpong: false, pages: [blankPage()] });
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
-let ghostBack = 1, ghostAhead = false;
+let ghostBack = 1, ghostAhead = false, playDir = 1;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
@@ -361,7 +361,7 @@ function refresh() {
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
   [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
-  $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('dark').classList.toggle('on', !!doc.paper);
+  $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong); $('dark').classList.toggle('on', !!doc.paper);
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
@@ -465,30 +465,41 @@ cv.addEventListener('wheel', e => {
 // ---- playing ----
 function stop() { if (timer) { clearInterval(timer); timer = null; refresh(); } }
 const playWait = p => 1000 / FPS[doc.speed] * holdOf(p);
+function nextStep(at, dir, last, pingpong, loop) {
+  if (pingpong) {
+    if (dir > 0) return at < last ? { cur: at + 1, dir: 1 } : last === 0 ? { cur: 0, dir: -1 } : { cur: at - 1, dir: -1 };
+    if (at > 0) return { cur: at - 1, dir: -1 };
+    if (loop) return { cur: Math.min(1, last), dir: 1 };
+    return { cur: 0, dir: 1, stop: true };
+  }
+  if (at < last) return { cur: at + 1, dir: 1 };
+  if (loop) return { cur: 0, dir: 1 };
+  return { cur: at, dir: 1, stop: true };
+}
 function schedulePlay() {
   timer = setTimeout(() => {
     if (!timer) return;
-    if (cur < doc.pages.length - 1) cur++; else if (doc.loop) cur = 0; else return stop();
-    refresh();
-    schedulePlay();
+    const s = nextStep(cur, playDir, doc.pages.length - 1, doc.pingpong, doc.loop);
+    if (s.stop) return stop();
+    cur = s.cur; playDir = s.dir; refresh(); schedulePlay();
   }, playWait(doc.pages[cur]));
 }
 function play() {
   if (timer) return stop();
   if (doc.pages.length < 2) return say('A book needs at least two pages to move. Press "+ Page".');
-  if (cur === doc.pages.length - 1) cur = 0;
-  refresh();
-  schedulePlay();
+  playDir = 1; refresh(); schedulePlay();
 }
+function stepPage(d) { stop(); go(cur + d); }
 
 // ---- keeping the book: in the browser, as a file, as a GIF ----
 function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
-const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p) })) });
+const toFile = () => JSON.stringify({ hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p) })) });
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
-  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop,
+  if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
+  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong,
     pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold'); return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h }; }) };
 }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -550,7 +561,7 @@ function screen(name) {
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
 function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
-function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pages: b.pages.map(clonePage) }; }
+function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
   const ex = examples(), pick = ex[Math.floor(Math.random() * ex.length)];
@@ -673,7 +684,8 @@ on('dark', () => { doc.paper ^= 1; changed(true); });
 on('first', () => { stop(); go(0); }); on('last', () => { stop(); go(doc.pages.length - 1); });
 on('prev', () => { stop(); go(cur - 1); });
 on('next', () => { stop(); if (cur === doc.pages.length - 1) addPage(blankPage()); else go(cur + 1); });
-on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
+on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); say(doc.loop ? 'Loop on: play goes round again.' : 'Loop off: play stops at the end.'); });
+on('pingpong', () => { doc.pingpong = !doc.pingpong; changed(); say(doc.pingpong ? 'There and back on: play goes forward then back.' : 'There and back off: play only goes forward.'); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 $('hold').oninput = e => { snap(); doc.pages[cur].h = +e.target.value; changed(); say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.'); };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
@@ -702,6 +714,7 @@ addEventListener('keydown', e => {
   else if (c) return;
   else if (k === 'escape') dropSel();
   else if ((k === 'delete' || k === 'backspace') && selActive()) deleteSel();
+  else if (k === ',' || k === '.') stepPage(k === '.' ? 1 : -1);
   else if (map[k]) $(map[k]).click();
   else if ('pefms'.includes(k) && k.length === 1) document.querySelector(`[data-tool=${{ p: 'pen', e: 'erase', f: 'fill', m: 'move', s: 'select' }[k]}]`).click();
   else if (k === '1' || k === '2') document.querySelector(`[data-layer="${+k - 1}"]`).click();
@@ -880,6 +893,29 @@ function selftest() {
   try { fromFile(JSON.stringify(badHold)); } catch (e) { badHoldCaught = true; }
   ok('a hold outside 1 to 8 is refused', badHoldCaught);
   doc.pages[0].h = 1; doc.pages[1].h = 1;
+  const bounce = []; let bc = 0, bd = 1;
+  for (let i = 0; i < 8; i++) { const n = nextStep(bc, bd, 2, true, true); bc = n.cur; bd = n.dir; bounce.push(bc); }
+  ok('there and back goes forward, back and round again', bounce.join() === '1,2,1,0,1,2,1,0');
+  const home = []; bc = 0; bd = 1; let homeStop = -1;
+  for (let i = 0; i < 10; i++) { const n = nextStep(bc, bd, 2, true, false); if (n.stop) { homeStop = i; break; } bc = n.cur; bd = n.dir; home.push(bc); }
+  ok('there and back without loop stops after coming home', home.join() === '1,2,1,0' && homeStop === 4);
+  const fwd = []; bc = 0; bd = 1; let fwdStop = -1;
+  for (let i = 0; i < 10; i++) { const n = nextStep(bc, bd, 2, false, false); if (n.stop) { fwdStop = i; break; } bc = n.cur; bd = n.dir; fwd.push(bc); }
+  ok('forward play stops at the last page', fwd.join() === '1,2' && fwdStop === 2);
+  doc = { id: 'pb', name: 'Play', paper: 0, speed: 5, loop: true, pingpong: true, pages: [blankPage(), blankPage(), blankPage()] };
+  cur = 1; play();
+  ok('play starts from the page you are on', cur === 1 && !!timer);
+  stop();
+  cur = 2; stepPage(1); const atEnd = cur; stepPage(-1);
+  ok('comma and period step pages without making one', atEnd === 2 && cur === 1);
+  const pbFile = fromFile(toFile());
+  ok('there and back is saved with the book', pbFile.pingpong === true);
+  const oldPb = JSON.parse(toFile()); delete oldPb.pingpong;
+  ok('an old book without there and back opens with it off', fromFile(JSON.stringify(oldPb)).pingpong === false);
+  const badPb = JSON.parse(toFile()); badPb.pingpong = 'yes'; let badPbCaught = false;
+  try { fromFile(JSON.stringify(badPb)); } catch (e) { badPbCaught = true; }
+  ok('a non-boolean play mode is refused', badPbCaught);
+  refresh(); ok('the there and back button shows when it is on', $('pingpong').textContent === 'There and back' && $('pingpong').classList.contains('on'));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
