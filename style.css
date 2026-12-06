@@ -32,8 +32,6 @@ button:disabled { opacity: .45; cursor: default; }
 .row > button { flex: 1; min-width: 0; }
 .dot { width: 30px; height: 30px; flex: none !important; padding: 0; display: grid; place-items: center; }
 .dot i { display: block; border-radius: 50%; background: var(--ink); }
-.sw { height: 30px; padding: 2px 4px; font-size: 13px; }
-.sw.on { outline: 3px solid var(--deep); outline-offset: 1px; color: inherit; }
 .pat { height: 30px; padding: 0; background-color: var(--cream); }
 footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
 #bar { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -49,7 +47,7 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 #pagemenu summary { list-style: none; cursor: pointer; background: var(--cream); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 12px; padding: 6px 8px; }
 #pagemenu summary::-webkit-details-marker { display: none; }
 #pagemenu[open] summary { border-color: var(--meadow); }
-#pagemenu button { position: absolute; bottom: calc(100% + 6px); left: 0; white-space: nowrap; z-index: 5; }
+#pagemenu .menu { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; white-space: nowrap; background: var(--card); border: 3px solid var(--deep); border-radius: 14px; padding: 8px; }
 .big { font-size: 16px; padding: 6px 14px; }
 #file, #g-file, #tracefile { display: none; }
 @media (max-width: 760px) { main { flex-wrap: wrap; overflow: auto; } .panel { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; } #say { display: none; } }
@@ -122,7 +120,6 @@ body.mobile #speed { width: 100px; }
 body.mobile #strip { height: 64px; }
 body.mobile button, body.mobile select, body.mobile .dot, body.mobile .pat { min-height: 40px; }
 body.mobile .dot, body.mobile .pat { min-width: 40px; width: 40px; height: 40px; }
-body.mobile .sw { min-width: 48px; height: 40px; }
 body.mobile #gallery .top input, body.mobile #gallery .top select { min-height: 40px; }
 body.mobile #drawer { display: flex; flex-direction: column; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; max-height: 64vh; background: var(--card); border-top: 3px solid var(--deep); border-radius: 18px 18px 0 0; transform: translateY(110%); visibility: hidden; transition: transform .2s, visibility .2s; }
 body.mobile.drawer-open #drawer { transform: translateY(0); visibility: visible; }
@@ -130,7 +127,7 @@ body.mobile.drawer-open #drawer { transform: translateY(0); visibility: visible;
 .drawerhead strong { flex: 1; color: var(--deep); }
 body.mobile #drawerscroll { display: flex; gap: 8px; overflow-x: auto; padding: 8px; }
 body.mobile #drawerscroll .panel { width: 270px; min-width: 270px; max-height: 52vh; flex: none; overflow: auto; }
-body.mobile #pagemenu[open] button { position: fixed; left: 8px; bottom: 80px; z-index: 60; }
+body.mobile #pagemenu[open] .menu { position: fixed; right: 8px; bottom: 150px; z-index: 60; }
 body.mobile #help, body.mobile #settings { padding: 8px; }
 /* polish: sections that belong to one tool show only with that tool; stamp buttons are pictures */
 .only { display: none; flex-direction: column; gap: 8px; }
@@ -156,3 +153,5 @@ body.mobile #drawerscroll .panel { width: auto; min-width: 0; max-height: none; 
 .lrow .chip { width: 22px; flex: none; padding: 0; border-color: var(--deep); }
 .lmid { padding: 0 14px; }
 body.mobile .lrow .chip { width: 40px; }
+/* tidy: trace's fine controls appear once a picture is loaded */
+.row:has(> #tracelevel:disabled), .row:has(#tracedither:disabled) { display: none; }

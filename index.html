@@ -134,9 +134,6 @@
     <h2>Ghost and paper</h2>
     <div class="row"><button id="onion" title="Show earlier pages faintly (O)">Ghost</button><button id="ghostafter" title="Also show the page after, faintly">After too</button></div>
     <div class="row"><button data-ghost="1" title="Ghost one page back">1</button><button data-ghost="2" title="Ghost two pages back">2</button><button data-ghost="3" title="Ghost three pages back">3</button></div>
-    <div class="row"><button id="dark" title="Light or dark paper for the whole book">Light or dark paper</button></div>
-    <h2>Hold this page</h2>
-    <div class="row"><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span></div>
     <h2>Trace</h2>
     <div class="row"><button id="trace" title="Import your own picture into the back layer">Trace picture</button></div>
     <div class="row"><label for="tracelevel">Level</label><input id="tracelevel" type="range" min="0" max="255" step="1" value="128" title="Darkness level for tracing"><span id="tracen">128</span></div>
@@ -150,18 +147,15 @@
     <div class="row lmid"><button id="swap" title="Swap the front and back layers on this page">Swap</button><button id="merge" title="Join the front layer into the back layer">Merge</button></div>
     <div class="lrow"><button data-layer="1" title="Draw on the back layer (2)"><canvas id="lprev1" width="256" height="192"></canvas><span>Back</span></button><button id="link1" class="chip" title="Next ink for the back layer" aria-label="Next ink for the back layer"></button><button id="hide1" title="Show or hide the back layer">Hide</button></div>
     <div class="row"><button id="lnext" title="Copy this layer onto the next page">Copy to next page</button></div>
-    <h2>Ink for this layer</h2>
-    <div class="row" id="inks"></div>
-    <h2>Page sound</h2>
+    <h2>Sound</h2>
     <div class="row"><button id="snd0" title="A boing when this page shows">Boing</button><button id="snd1" title="A thump when this page shows">Thump</button><button id="snd2" title="A squeak when this page shows">Squeak</button></div>
     <div class="row"><button id="mute" title="Silence all page sounds">Mute all sound</button></div>
-    <h2>Recorded track</h2>
     <div class="row"><button id="record" title="Record from the microphone while the animation plays">Record</button><button id="removetrack" title="Remove the recorded track">Remove track</button></div>
     <h2>Book</h2>
     <div class="row"><button id="save" title="Save the book as a file">Save</button><button id="open" title="Open a saved book">Open</button></div>
     <div class="row"><button id="gif" title="Save the animation as a GIF">Make GIF</button><select id="gifscale" title="GIF size"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option></select><button id="video" title="Save the animation and its sound as a webm video">Make video</button></div>
     <div class="row"><button id="pagepng" title="Save the current page as a PNG">Page PNG</button><button id="sprite" title="Save all pages as one sprite sheet PNG">Sprite sheet</button></div>
-    <div class="row"><button id="new" title="Start an empty book">New book</button></div>
+    <div class="row"><button id="dark" title="Light or dark paper for the whole book">Light or dark paper</button></div>
     <input type="file" id="file" accept=".json,application/json">
   </section>
 </main>
@@ -176,13 +170,14 @@
     <button id="next" title="Next page; makes one at the end (Right)">&gt;</button><button id="last" title="Last page (End)">&gt;|</button>
     <button id="play" class="big" title="Play or stop (Space)">Play</button>
     <label for="speed">Speed</label><input id="speed" type="range" min="0" max="7" step="1"><span id="fps"></span>
+    <label for="hold">Hold</label><input id="hold" type="range" min="1" max="8" step="1" title="How many beats this page is held"><span id="holdn">1 beat</span>
     <button id="loop" title="Go round again at the end">Loop</button>
     <button id="pingpong" title="Play forward, then back again">There and back</button>
     <span class="spacer"></span>
-    <button id="add" title="New empty page after this one (N)">+ Page</button><button id="addbefore" title="New empty page before this one">+ Before</button>
-    <button id="moveearlier" title="Move this page one earlier">Move earlier</button><button id="movelater" title="Move this page one later">Move later</button>
+    <button id="add" title="New empty page after this one (N)">+ Page</button>
+    
     <button id="dup" title="Copy this page after itself (D)">Copy page</button><button id="del" title="Remove this page">Remove</button>
-    <details id="pagemenu"><summary title="More page commands">Page menu</summary><button id="reverse" title="Turn the whole book back to front">Reverse all pages</button></details>
+    <details id="pagemenu"><summary title="More page commands">More</summary><div class="menu"><button id="addbefore" title="New empty page before this one">New page before</button><button id="moveearlier" title="Move this page one earlier">Move page earlier</button><button id="movelater" title="Move this page one later">Move page later</button><button id="reverse" title="Turn the whole book back to front">Reverse all pages</button></div></details>
   </div>
   <div id="strip" aria-label="Pages"></div>
 </footer>

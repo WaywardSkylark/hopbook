@@ -476,14 +476,13 @@ function refresh() {
   [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
-  [...$('inks').children].forEach((b, i) => { b.classList.toggle('on', doc.pages[cur].c[layer] === i); b.disabled = readOnly; const c = PAL[doc.paper][i + 1]; b.style.background = `rgb(${c})`; b.style.color = i === 0 && doc.paper ? '#2a211c' : '#fff'; });
   $('onion').classList.toggle('on', onion); $('loop').classList.toggle('on', doc.loop); $('pingpong').classList.toggle('on', !!doc.pingpong); $('dark').classList.toggle('on', !!doc.paper);
   document.querySelectorAll('[data-ghost]').forEach(b => b.classList.toggle('on', onion && +b.dataset.ghost === ghostBack));
   $('ghostafter').classList.toggle('on', onion && ghostAhead);
   $('speed').value = doc.speed; $('fps').textContent = FPS[doc.speed] + ' a second';
   $('hold').value = holdOf(doc.pages[cur]); $('holdn').textContent = holdOf(doc.pages[cur]) + ' beat' + (holdOf(doc.pages[cur]) > 1 ? 's' : '');
   const sf = soundFlags(doc.pages[cur]); EFFECTNAMES.forEach((n, i) => $('snd' + i).classList.toggle('on', sf[i]));
-  $('mute').textContent = muted ? 'Sound on' : 'Mute'; $('mute').classList.toggle('on', muted);
+  $('mute').textContent = muted ? 'Muted' : 'Mute'; $('mute').classList.toggle('on', muted);
   $('tracelevel').value = traceLevel; $('tracen').textContent = traceLevel; $('tracedither').checked = traceDither;
   $('tracelevel').disabled = readOnly || !traceGray; $('tracedither').disabled = readOnly || !traceGray; $('trace').disabled = readOnly;
   $('record').textContent = recActive ? 'Stop recording' : 'Record'; $('record').classList.toggle('on', recActive);
@@ -989,7 +988,6 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
   b.className = 'pat'; b.title = n; b.style.backgroundImage = `url(${c.toDataURL()})`; b.style.backgroundSize = '8px 8px'; b.style.imageRendering = 'pixelated';
   b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
 });
-INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { if (!needShown(layer)) return; snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
 $('trace').onclick = () => $('tracefile').click();
 $('tracefile').onchange = e => { const f = e.target.files[0]; if (f) importTrace(f); e.target.value = ''; };
 $('tracelevel').oninput = e => {
@@ -1062,7 +1060,6 @@ on('movelater', () => { stop(); movePage(cur, cur + 2); });
 on('reverse', () => { stop(); reversePages(); });
 on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
 on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
-on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
 on('s-settings', () => screen('settings')); on('set-back', () => screen('splash'));
@@ -1231,7 +1228,7 @@ function selftest() {
   cur = 0; layer = 0; undoS = []; redoS = []; hidden = [true, false];
   const hp = doc.pages[0]; hp.l[0][5] = 1; hp.l[1][6] = 1; hp.c = [2, 1];
   sel = { i: 0, layer: 0, x: 4, y: 4, w: 4, h: 4 }; clip = { x: 4, y: 4, w: 4, h: 4, d: new Uint8Array(16).fill(1) };
-  $('clear').click(); document.querySelectorAll('#inks button')[1].click();
+  $('clear').click(); $('link0').click();
   cutSel(); pasteSel(); flipSel(true); deleteSel(); mergeLayer(); swapLayers(); copyLayerToNext();
   ok('every command refuses a hidden layer and changes nothing', hp.l[0][5] === 1 && hp.l[1][6] === 1 && hp.c[0] === 2 && doc.pages.length === 2 && hp.l[0].reduce((q, v) => q + v, 0) === 1);
   hidden = [false, true]; layer = 0; swapLayers(); mergeLayer();
@@ -1407,7 +1404,7 @@ function selftest() {
   try { localStorage.removeItem(SETTINGS_KEY); } catch (e) {}
   settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false; settings.sound = true;
   $('mute').click();
-  ok('the mute button and the sound setting agree', muted === true && settings.sound === false && $('mute').textContent === 'Sound on');
+  ok('the mute button and the sound setting agree', muted === true && settings.sound === false && $('mute').textContent === 'Muted');
   $('mute').click();
   ok('settings can be opened from the title page', !!$('s-settings') && !!$('set-back') && !!$('settings'));
   settings = { ...SETTINGS_DEFAULT }; applySettings(); syncSettings(); muted = false;
