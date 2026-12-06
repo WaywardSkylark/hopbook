@@ -545,12 +545,14 @@ function setZoom(z) {
 }
 
 // ---- phone layout: a bottom drawer holds the panels, and the page uses the width it has ----
-const mobileQuery = window.matchMedia('(max-width: 600px)');
+const mobileQuery = window.matchMedia('(max-width: 600px), (max-height: 500px)');   // a phone upright, or on its side
 let drawerOpen = false;
+const sideways = (w, h) => w > h && h <= 500;
 function layoutForScreen(mobile = mobileQuery.matches) {
   const mainEl = document.querySelector('main'), stageEl = $('stage');
   const toolsPanel = document.querySelector('.panel[aria-label="Tools"]'), layersPanel = document.querySelector('.panel[aria-label="Layers"]');
   document.body.classList.toggle('mobile', mobile);
+  document.body.classList.toggle('wide', mobile && sideways(innerWidth, innerHeight));
   if (mobile) { if (toolsPanel.parentElement !== $('drawerscroll')) $('drawerscroll').append(toolsPanel, layersPanel); }
   else {
     if (toolsPanel.parentElement === $('drawerscroll')) { mainEl.insertBefore(toolsPanel, stageEl); mainEl.appendChild(layersPanel); }
@@ -1419,6 +1421,7 @@ function selftest() {
   doc = { id: 'lm', name: 'Layer menu', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; readOnly = false; hidden = [false, false]; undoS = []; redoS = []; refresh();
   $('link1').click(); const stepped = doc.pages[0].c[1]; swapHistory(undoS, redoS);
   ok('the layer menu steps a layer to its next ink, and undo puts it back', stepped === 2 && doc.pages[0].c[1] === 1 && $('hide0').textContent === 'Hide');
+  ok('a phone on its side gets the wide layout, an upright one and a desktop do not', sideways(844, 390) && !sideways(390, 844) && !sideways(1600, 900));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];

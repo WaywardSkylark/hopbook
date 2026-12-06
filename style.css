@@ -166,3 +166,25 @@ body.mobile .lrow .chip { width: 40px; }
 body.mobile .panel summary { min-height: 40px; display: flex; align-items: center; }
 .panel { align-self: flex-start; max-height: 100%; }
 body.mobile #drawerscroll .panel { align-self: stretch; }
+/* a phone on its side: the page fills the left, the title buttons, page bar and page strip stack on the right */
+body.mobile.wide[data-screen=editor] { display: grid; grid-template-columns: 1fr 264px; grid-template-rows: auto 1fr; }
+body.mobile.wide header { grid-column: 2; grid-row: 1; height: auto; flex-wrap: wrap; padding: 4px 6px 0; }
+body.mobile.wide #bunny, body.mobile.wide header .spacer { display: none; }
+body.mobile.wide header > button { flex: 1; }
+body.mobile.wide main { grid-column: 1; grid-row: 1 / 3; padding: 0; }
+body.mobile.wide footer { grid-column: 2; grid-row: 2; min-height: 0; padding: 4px 6px; }
+body.mobile.wide #bar { flex-wrap: wrap; overflow: auto; flex: 1; min-height: 0; align-content: flex-start; }
+body.mobile.wide #bar .spacer { display: none; }
+body.mobile.wide #strip { flex: none; }
+body.mobile.wide #drawer { max-height: 92vh; }
+body.mobile.wide #drawerscroll { flex-direction: row; }
+body.mobile.wide #drawerscroll .panel { flex: 1; }
+body.mobile.wide #pagemenu[open] .menu { bottom: 8px; right: 272px; }
+body.mobile.wide #splash { flex-wrap: nowrap; gap: 20px; padding: 8px 12px; }
+body.mobile.wide #splash .who { gap: 4px; }
+body.mobile.wide .bigbunny { width: 64px; height: 70px; }
+body.mobile.wide #splash .title { font-size: 38px; text-shadow: 0 4px 0 var(--deep); }
+body.mobile.wide #splash .tag { margin: 0 0 2px; font-size: 14px; }
+body.mobile.wide #splash .row { flex-direction: row; flex-wrap: wrap; width: 300px; }
+body.mobile.wide #splash .row button { flex: 1 1 40%; font-size: 15px; padding: 6px; }
+body.mobile.wide .show { width: auto; height: calc(100vh - 70px); max-width: 46vw; }
