@@ -38,16 +38,23 @@ with zipfile.ZipFile(sys.argv[1], "a", zipfile.ZIP_DEFLATED) as z:
 PY
 "$BT/zipalign" -f -p 4 "$out/base.apk" "$out/aligned.apk"
 
-key=$out/hopbook-debug.keystore
-if [ ! -f "$key" ]; then
-  keytool -genkeypair -keystore "$key" -storepass android -keypass android \
-    -alias hopbookdebug -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Hopbook Debug" >/dev/null 2>&1
-  chmod 600 "$key"
-  echo "build.sh: made a debug key at $key"
+# A release is signed with a key kept outside the repo: HOPBOOK_KEYSTORE and HOPBOOK_KEYPASS_FILE (a file holding
+# its password). Updates only install over a copy signed with the same key. Without them, a throwaway debug key.
+if [ -n "${HOPBOOK_KEYSTORE:-}" ]; then
+  [ -f "$HOPBOOK_KEYSTORE" ] && [ -f "${HOPBOOK_KEYPASS_FILE:-}" ] || { echo "build.sh: HOPBOOK_KEYSTORE or HOPBOOK_KEYPASS_FILE is missing"; exit 2; }
+  "$BT/apksigner" sign --ks "$HOPBOOK_KEYSTORE" --ks-pass "file:$HOPBOOK_KEYPASS_FILE" --ks-key-alias hopbook --out "$apk" "$out/aligned.apk"
+else
+  key=$out/hopbook-debug.keystore
+  if [ ! -f "$key" ]; then
+    keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+      -alias hopbookdebug -keyalg RSA -keysize 2048 -validity 10000 \
+      -dname "CN=Hopbook Debug" >/dev/null 2>&1
+    chmod 600 "$key"
+    echo "build.sh: made a debug key at $key"
+  fi
+  "$BT/apksigner" sign --ks "$key" --ks-pass pass:android --key-pass pass:android \
+    --ks-key-alias hopbookdebug --out "$apk" "$out/aligned.apk"
 fi
-"$BT/apksigner" sign --ks "$key" --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias hopbookdebug --out "$apk" "$out/aligned.apk"
 "$BT/apksigner" verify "$apk"
 rm -rf "$out/assets" "$out/classes" "$out/base.apk" "$out/aligned.apk" "$out/classes.dex" "$out"/*.idsig
 echo "build.sh: $apk ($(wc -c <"$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1))"

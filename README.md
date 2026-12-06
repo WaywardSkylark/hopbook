@@ -13,6 +13,10 @@ install, no account.
 **Windows, as its own window:** download the zip from the
 [latest release](https://github.com/WaywardSkylark/hopbook/releases/latest), unzip it and run `Hopbook.exe`.
 
+**Android (new, not yet tried on many phones):** download the `.apk` from the
+[latest release](https://github.com/WaywardSkylark/hopbook/releases/latest) and open it; Android will ask
+you to allow installing it. Needs Android 10 or newer.
+
 **Linux, as its own window:** download the source (the green **Code** button) and run `./hopbook.py`.
 
 ```sh
@@ -31,7 +35,7 @@ writes them to a file you can keep.
 - Press **Help** on the title page or in the editor: every tool and key, one line each.
 - The gallery has five examples; open a copy of one and take it apart.
 - For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL;
-  `./hopbook.py --check` does the same in the Linux window. `win/build.sh` builds the Windows zip.
+  `./hopbook.py --check` does the same in the Linux window. `win/build.sh` builds the Windows zip and `android/build.sh` the APK.
 
 ## License
 
