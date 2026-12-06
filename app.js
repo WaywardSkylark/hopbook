@@ -26,6 +26,7 @@ let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
+let hidden = [false, false];
 const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
@@ -175,9 +176,10 @@ function finishSelect() {
   refresh();
 }
 // one page as palette indices (front layer over back layer over paper)
-function indices(p, ghost) {
+function indices(p, ghost, hide = null) {
   const out = new Uint8Array(N), a = p.l[0], b = p.l[1], ca = p.c[0] + 1, cb = p.c[1] + 1;
-  for (let i = 0; i < N; i++) out[i] = a[i] ? ca : b[i] ? cb : ghost && (ghost.l[0][i] || ghost.l[1][i]) ? 4 : 0;
+  const fa = !hide || !hide[0], fb = !hide || !hide[1];
+  for (let i = 0; i < N; i++) out[i] = fa && a[i] ? ca : fb && b[i] ? cb : ghost && (fa && ghost.l[0][i] || fb && ghost.l[1][i]) ? 4 : 0;
   return out;
 }
 function paint(target, im, idx, paper = doc.paper) {
@@ -185,7 +187,7 @@ function paint(target, im, idx, paper = doc.paper) {
   for (let i = 0, j = 0; i < N; i++, j += 4) { const c = pal[idx[i]]; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
   target.putImageData(im, 0, 0);
 }
-const draw = () => { paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null)); drawOverlay(); };
+const draw = () => { paint(ctx, img, indices(doc.pages[cur], onion && !timer && cur > 0 ? doc.pages[cur - 1] : null, hidden)); drawOverlay(); };
 function drawOverlay() {
   let r = null;
   if (selecting && selecting.type === 'box') r = rectOf(selecting.x0, selecting.y0, selecting.x1, selecting.y1);
@@ -242,12 +244,44 @@ function removePage(i) {
   doc.pages.splice(i, 1); cur = Math.min(i, doc.pages.length - 1);
   pagesChanged(before, beforeCur);
 }
+// ---- front and back: visibility is only a view, never saved; the other three commands change the page ----
+const layerShown = (i = layer) => !hidden[i];
+function toggleHidden(i) {
+  hidden[i] = !hidden[i]; rebuildStrip(); refresh();
+  say((i ? 'Back' : 'Front') + ' layer ' + (hidden[i] ? 'hidden: it is still there, but not shown or played.' : 'shown again.'));
+}
+function swapLayers() {
+  snap();
+  const p = doc.pages[cur];
+  [p.l[0], p.l[1]] = [p.l[1], p.l[0]]; [p.c[0], p.c[1]] = [p.c[1], p.c[0]];
+  changed(); say('Swapped the front and back layers on this page.');
+}
+function mergeLayer() {
+  if (layer === 1) return say('Merge down joins the front layer into the back. Choose Front first.');
+  snap();
+  const p = doc.pages[cur];
+  for (let i = 0; i < N; i++) if (p.l[0][i]) p.l[1][i] = 1;
+  p.l[0].fill(0); layer = 1; changed();
+  say('Merged the front into the back; the front is empty now. Undo brings it back.');
+}
+function copyLayerToNext() {
+  const src = doc.pages[cur];
+  if (cur === doc.pages.length - 1) {
+    const p = blankPage(); p.c = src.c.slice(); p.l[layer] = src.l[layer].slice();
+    addPage(p); say('This was the last page, so the layer was copied onto a new one after it.');
+    return;
+  }
+  snapPage(cur + 1);
+  const dst = doc.pages[cur + 1];
+  dst.l[layer] = src.l[layer].slice(); dst.c[layer] = src.c[layer];
+  cur++; changed(true); say('Copied this layer onto page ' + (cur + 1) + '.');
+}
 function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoundingClientRect(); b.classList.add('hop'); }
 function say(t) { $('say').textContent = t; }
 
 // ---- screen ----
 let thumbs = [];
-function thumb(i) { const c = thumbs[i]; if (c) paint(c.getContext('2d'), c.im, indices(doc.pages[i])); }
+function thumb(i) { const c = thumbs[i]; if (c) paint(c.getContext('2d'), c.im, indices(doc.pages[i], null, hidden)); }
 function rebuildStrip() {
   const s = $('strip'); s.textContent = ''; thumbs = [];
   doc.pages.forEach((p, i) => {
@@ -275,6 +309,8 @@ function refresh() {
   ['sel-copy', 'sel-cut', 'sel-flipx', 'sel-flipy', 'sel-del'].forEach(id => { const b = $(id); if (b) b.disabled = !hasSel; });
   $('sel-paste').disabled = !clip;
   $('zoom').textContent = 'Zoom ' + zoom + 'x'; $('zoom').classList.toggle('on', zoom > 1);
+  $('hide0').textContent = (hidden[0] ? 'Show' : 'Hide') + ' front'; $('hide1').textContent = (hidden[1] ? 'Show' : 'Hide') + ' back';
+  $('hide0').classList.toggle('on', hidden[0]); $('hide1').classList.toggle('on', hidden[1]); $('merge').disabled = layer === 1;
   $('play').textContent = timer ? 'Stop' : 'Play'; document.body.classList.toggle('playing', !!timer); $('title').textContent = doc.name;
 }
 function changed(all) { dirty = true; if (all) rebuildStrip(); else thumb(cur); refresh(); saveSoon(); }
@@ -311,7 +347,9 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
   if (e.button > 0) return;
-  stop(); cv.setPointerCapture(e.pointerId);
+  stop();
+  if (!layerShown()) { say('The ' + (layer ? 'back' : 'front') + ' layer is hidden. Press Show ' + (layer ? 'back' : 'front') + ' to draw on it.'); return; }
+  cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
   if (tool === 'select') { beginSelect(x, y); return; }
   if (tool === 'stamp') { if (x < 0 || y < 0 || x >= W || y >= H) return; snap(); placeStamp(a, x, y); changed(); return; }
@@ -382,7 +420,7 @@ function gif(scale) {                                       // GIF89a, 8 colours
   out.push(0x21, 0xFF, 11); for (const ch of 'NETSCAPE2.0') out.push(ch.charCodeAt(0)); out.push(3, 1, 0, 0, 0);
   const delay = Math.max(2, Math.round(100 / FPS[doc.speed]));
   for (const p of doc.pages) {
-    const idx = indices(p);
+    const idx = indices(p, null, hidden);
     out.push(0x21, 0xF9, 4, 0); b16(delay); out.push(0, 0, 0x2C); b16(0); b16(0); b16(w); b16(h); out.push(0, 3);
     const bytes = []; let acc = 0, nb = 0, bits = 4, next = 10, dict = new Map(), pre = -1;      // LZW, 3-bit symbols: clear = 8, end = 9
     const emit = c => { acc |= c << nb; nb += bits; while (nb >= 8) { bytes.push(acc & 255); acc >>= 8; nb -= 8; } };
@@ -431,7 +469,7 @@ function screen(name) {
   if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
-function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
+function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
@@ -543,6 +581,8 @@ document.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { layer
 const on = (id, f) => $(id).onclick = f;
 on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS, undoS));
 on('zoom', () => setZoom(zoom === 1 ? 2 : zoom === 2 ? 4 : 1));
+on('hide0', () => toggleHidden(0)); on('hide1', () => toggleHidden(1));
+on('swap', swapLayers); on('merge', mergeLayer); on('lnext', copyLayerToNext);
 on('clear', () => { snap(); doc.pages[cur].l[layer].fill(0); changed(); });
 on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
 on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on('sel-del', deleteSel);
@@ -662,6 +702,39 @@ function selftest() {
   ok('drawing coordinates stay exact at 2x and 4x', p2[0] === 100 && p2[1] === 50 && p4[0] === 100 && p4[1] === 50);
   zoom = 1; setZoom(2); const z2 = cv.style.transform, z4 = (setZoom(4), cv.style.transform); setZoom(1);
   ok('the zoom button sets a 2x and then 4x view', z2.includes('scale(2)') && z4.includes('scale(4)') && zoom === 1 && panX === 0 && panY === 0);
+  doc = { id: 'lay', name: 'Layers', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  cur = 0; layer = 0; undoS = []; redoS = []; hidden = [false, false];
+  const p0 = doc.pages[0];
+  p0.l[0][0] = 1; p0.l[1][1] = 1; p0.l[0][2] = 1; p0.l[1][2] = 1; p0.c = [2, 1];
+  const shown = indices(p0), frontOff = indices(p0, null, [true, false]), backOff = indices(p0, null, [false, true]);
+  ok('hiding a layer leaves it out of the picture, not out of the page', shown[0] === 3 && frontOff[0] === 0 && frontOff[1] === 2 && backOff[0] === 3 && backOff[1] === 0 && p0.l[0][0] === 1);
+  hidden = [true, false];
+  const savedJson = toFile();
+  ok('hiding never changes the saved book', !savedJson.includes('hidden') && fromFile(savedJson).pages[0].l[0][0] === 1 && fromFile(savedJson).pages[0].l[1][1] === 1);
+  ok('a hidden layer cannot be drawn on', !layerShown(0) && layerShown(1));
+  hidden = [false, false];
+  const sideA = p0.l[0].slice(), sideB = p0.l[1].slice(); undoS = [];
+  swapLayers();
+  ok('swap exchanges both layers and their inks', p0.l[0].every((v, i) => v === sideB[i]) && p0.l[1].every((v, i) => v === sideA[i]) && p0.c[0] === 1 && p0.c[1] === 2);
+  swapHistory(undoS, redoS);
+  ok('swap can be undone', p0.l[0][0] === 1 && p0.l[1][1] === 1 && p0.c[0] === 2);
+  layer = 0; undoS = []; redoS = []; p0.l[0].fill(0); p0.l[1].fill(0); p0.l[0][10] = 1; p0.l[1][20] = 1;
+  mergeLayer();
+  ok('merge down joins the front into the back and clears the front', p0.l[1][10] === 1 && p0.l[1][20] === 1 && p0.l[0][10] === 0 && layer === 1);
+  swapHistory(undoS, redoS);
+  ok('merge down can be undone', p0.l[0][10] === 1 && p0.l[1][10] === 0 && p0.l[1][20] === 1);
+  cur = 0; layer = 0; undoS = []; redoS = []; p0.l[0].fill(0); p0.l[0][30] = 1; p0.c[0] = 2;
+  doc.pages[1].l[0].fill(0); doc.pages[1].c[0] = 0;
+  copyLayerToNext();
+  ok('copy this layer to the next page', doc.pages[1].l[0][30] === 1 && doc.pages[1].c[0] === 2 && cur === 1);
+  swapHistory(undoS, redoS);
+  ok('copying onto the next page can be undone', doc.pages[1].l[0][30] === 0 && doc.pages[1].c[0] === 0);
+  doc.pages[1].l[0][30] = 1; cur = 1; layer = 0; const pn = doc.pages.length; undoS = []; redoS = [];
+  copyLayerToNext();
+  ok('copying from the last page makes a new page after it', doc.pages.length === pn + 1 && doc.pages[pn].l[0][30] === 1 && cur === pn);
+  swapHistory(undoS, redoS);
+  ok('the new page from copy can be undone', doc.pages.length === pn && cur === pn - 1);
+  hidden = [false, false]; layer = 0;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
