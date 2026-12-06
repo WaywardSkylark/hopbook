@@ -1,5 +1,16 @@
 'use strict';
-const W = 256, H = 192, N = W * H, FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], SIZES = [1, 2, 3, 5, 8], MAXPAGES = 999;
+const PAGESIZES = [
+  { name: 'Classic', w: 256, h: 192 },
+  { name: 'Wide', w: 320, h: 180 },
+  { name: 'Square', w: 240, h: 240 },
+  { name: 'Tall', w: 180, h: 320 },
+  { name: 'Big', w: 512, h: 384 },
+];
+let W = 256, H = 192, N = W * H;
+const FPS = [0.5, 1, 2, 4, 6, 12, 20, 30], BRUSHSIZES = [1, 2, 3, 5, 8], MAXPAGES = 999;
+const sizeOf = (w, h) => PAGESIZES.find(s => s.w === w && s.h === h) || null;
+const bookSize = b => sizeOf(b.w, b.h) || PAGESIZES[0];
+function withPageSize(w, h, fn) { const ow = W, oh = H, oldN = N; W = w; H = h; N = w * h; try { return fn(); } finally { W = ow; H = oh; N = oldN; } }
 // colour slots: 0 paper, 1-4 inks (ink, berry, leaf, sky), 5-8 ghosts (three before, one after).
 // The GIF writer only uses slots 0-4; ghosts are never exported.
 const PAL = [
@@ -32,11 +43,25 @@ const EFFECTS = ['boing', 'thump', 'squeak'], EFFECTNAMES = ['Boing', 'Thump', '
 const $ = id => document.getElementById(id);
 const holdOf = p => Number.isInteger(p.h) && p.h >= 1 && p.h <= 8 ? p.h : 1;
 const soundFlags = p => Array.isArray(p.s) && p.s.length === 3 ? [!!p.s[0], !!p.s[1], !!p.s[2]] : [false, false, false];
-const blankPage = () => ({ l: [new Uint8Array(N), new Uint8Array(N)], c: [0, 1], h: 1, s: [false, false, false] });
+const blankPage = (w = W, h = H) => { const n = w * h; return { l: [new Uint8Array(n), new Uint8Array(n)], c: [0, 1], h: 1, s: [false, false, false] }; };
 const clonePage = p => ({ l: [p.l[0].slice(), p.l[1].slice()], c: p.c.slice(), h: holdOf(p), s: soundFlags(p) });
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop: true, pingpong: false, pages: [blankPage()] });
+const newBook = (size = PAGESIZES[0]) => ({ id: newId(), name: 'Untitled', paper: 0, w: size.w, h: size.h, speed: 4, loop: true, pingpong: false, pages: [blankPage(size.w, size.h)] });
+function parseSizeChoice(t) {
+  const q = String(t).trim().toLowerCase().replace(/\s+/g, '');
+  return PAGESIZES.find(s => s.name.toLowerCase() === q || (s.w + 'x' + s.h) === q) || null;
+}
+function newBookAsked() {
+  let size = null;
+  while (!size) {
+    const t = prompt('Page size for the new book (it keeps it for life): Classic 256x192, Wide 320x180, Square 240x240, Tall 180x320 or Big 512x384.', 'Classic');
+    if (t === null) return;
+    size = parseSizeChoice(t);
+    if (!size) alert('Choose Classic, Wide, Square, Tall or Big.');
+  }
+  openBook(newBook(size));
+}
 let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0, textValue = '', textScale = 0;
@@ -75,7 +100,7 @@ function syncSettings() {
   $('set-after').checked = !!settings.ghostAhead;
 }
 settings = loadSettings(); applySettings(); syncSettings();
-const cv = $('paper'), ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
+const cv = $('paper'), ctx = cv.getContext('2d'); let img = ctx.createImageData(W, H);
 
 // ---- drawing on the bitmaps ----
 function stamp(a, x, y, val) {
@@ -238,6 +263,7 @@ function cutSel() {
 function pasteSel() {
   if (!needShown(layer)) return;
   if (!clip) return say('Nothing to paste: copy or cut a box first.');
+  if (clip.x < 0 || clip.y < 0 || clip.x + clip.w > W || clip.y + clip.h > H) return say('That clipboard does not fit on this page.');
   snap();
   blitData(doc.pages[cur].l[layer], clip.d, clip.x, clip.y, clip.w, clip.h);
   sel = { i: cur, layer, x: clip.x, y: clip.y, w: clip.w, h: clip.h };
@@ -550,7 +576,7 @@ function refresh() {
   if (thumbs[cur] && !timer) thumbs[cur].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
   document.querySelectorAll('[data-layer]').forEach(b => b.classList.toggle('on', +b.dataset.layer === layer));
-  [...$('sizes').children].forEach((b, i) => b.classList.toggle('on', SIZES[i] === size));
+  [...$('sizes').children].forEach((b, i) => b.classList.toggle('on', BRUSHSIZES[i] === size));
   [...$('pats').children].forEach((b, i) => b.classList.toggle('on', i === pat));
   [...$('stamps').children].forEach((b, i) => b.classList.toggle('on', tool === 'stamp' && i === stampNo));
   [...$('stampsizes').children].forEach((b, i) => b.classList.toggle('on', i === stampScale));
@@ -578,6 +604,7 @@ function refresh() {
   // the layer menu: each layer as a row with its own picture, ink and hide switch, front on top
   [0, 1].forEach(i => {
     const p = doc.pages[cur], c = $('lprev' + i), k = $('link' + i);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.im = null; }
     if (!c.im) c.im = c.getContext('2d').createImageData(W, H);
     paint(c.getContext('2d'), c.im, indices({ l: [p.l[i], p.l[i]], c: [p.c[i], p.c[i]] }));
     k.style.background = `rgb(${PAL[doc.paper][p.c[i] + 1]})`; k.disabled = readOnly;
@@ -966,12 +993,13 @@ function play() {
 function stepPage(d) { stop(); go(cur + d); }
 
 // ---- keeping the book: in the browser, as a file, as a GIF ----
-function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
-function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
+function pack(a, w = W, h = H) { const n = w * h, b = new Uint8Array(n / 8); for (let i = 0; i < n; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
+function unpack(s, w = W, h = H) { const n = w * h, b = atob(s), a = new Uint8Array(n); if (b.length !== n / 8) throw new Error('page size'); for (let i = 0; i < n; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
 const MAXTRACK = 12 * 1024 * 1024;
 const trackTooBig = audio => audio.length > MAXTRACK;
 function packBook(b) {
-  const j = { hopbook: 1, name: b.name, w: W, h: H, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, pages: b.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) };
+  const size = bookSize(b);
+  const j = { hopbook: 1, name: b.name, w: size.w, h: size.h, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, pages: b.pages.map(p => ({ c: p.c, l: p.l.map(a => pack(a, size.w, size.h)), h: holdOf(p), s: soundFlags(p) })) };
   if (b.audio) j.audio = b.audio;
   return j;
 }
@@ -991,15 +1019,18 @@ function restoreBackup(text) {
 }
 function fromFile(text) {                                   // a file from outside: check everything before it becomes the book
   const j = JSON.parse(text), ok = n => Number.isInteger(n);
-  if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
+  if (j.hopbook !== 1 || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
+  const size = j.w === undefined && j.h === undefined ? PAGESIZES[0] : sizeOf(j.w, j.h);
+  if (!size) throw new Error('bad page size');
+  const w = size.w, h = size.h;
   if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
   if (j.audio !== undefined && (typeof j.audio !== 'string' || !j.audio.startsWith('data:audio/'))) throw new Error('bad recorded track');
   if (j.audio !== undefined && trackTooBig(j.audio)) throw new Error('the recorded track is larger than 12 MB');
   if (j.paper !== undefined && !(ok(j.paper) && j.paper >= 0 && j.paper < PAPERNAMES.length)) throw new Error('bad paper');
-  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper === undefined ? 0 : j.paper, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
+  return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper === undefined ? 0 : j.paper, w, h, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
     pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold');
       if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
-      return { l: p.l.map(unpack), c: [0, 1].map(k => { if (!ok(p.c[k]) || p.c[k] < 0 || p.c[k] >= INKNAMES.length) throw new Error('bad ink'); return p.c[k]; }), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
+      return { l: p.l.map(a => unpack(a, w, h)), c: [0, 1].map(k => { if (!ok(p.c[k]) || p.c[k] < 0 || p.c[k] >= INKNAMES.length) throw new Error('bad ink'); return p.c[k]; }), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
 }
 function saveViaAndroid(name, dataUrl, mime) {
   if (!window.Hopbook || typeof window.Hopbook.save !== 'function') return false;
@@ -1083,7 +1114,12 @@ function openDb(done) {
 
 // ---- title page and gallery ----
 let ticker = null, shows = [];
-function showOn(c, book) { shows.push({ c: c.getContext('2d'), im: c.getContext('2d').createImageData(W, H), book, i: 0 }); paint(shows[shows.length - 1].c, shows[shows.length - 1].im, indices(book.pages[0]), book.paper); }
+function showOn(c, book) {
+  const size = bookSize(book); c.width = size.w; c.height = size.h;
+  const g = c.getContext('2d'), im = g.createImageData(size.w, size.h);
+  shows.push({ c: g, im, book, i: 0 });
+  withPageSize(size.w, size.h, () => paint(g, im, indices(book.pages[0]), book.paper));
+}
 function screen(name) {
   stop(); saveNow(); clearInterval(ticker); shows = []; document.body.dataset.screen = name;
   if (name !== 'editor') { drawerOpen = false; document.body.classList.remove('drawer-open'); $('drawertoggle').setAttribute('aria-expanded', 'false'); $('drawer').setAttribute('aria-hidden', 'true'); }
@@ -1092,14 +1128,17 @@ function screen(name) {
   else if (name === 'help') $('h-back').focus();
   else if (name === 'settings') { syncSettings(); $('set-back').focus(); }
   else { fit(); rebuildStrip(); refresh(); maybeWalk(); }
-  if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
+  if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; const size = bookSize(s.book); withPageSize(size.w, size.h, () => paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper)); } }, 125);
 }
 function openBook(b) {
-  saveNow(); doc = b; readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id;
+  saveNow(); const size = bookSize(b); b.w = size.w; b.h = size.h;
+  doc = b; W = size.w; H = size.h; N = W * H;
+  cv.width = W; cv.height = H; img = ctx.createImageData(W, H);
+  readOnly = !!b.locked; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; zoom = 1; panX = 0; panY = 0;
   sel = null; selecting = null; hidden = [false, false]; holdSnap = false; traceGray = null; tracePage = -1; screen('editor');
   say(readOnly ? 'This book is locked: you can look, play and export it, but not change it.' : 'Draw a little on each page, then press Play and watch it hop.');
 }
-function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
+function copyOf(b, name) { const size = bookSize(b); return { id: newId(), name, paper: b.paper, w: size.w, h: size.h, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
   const ex = examples(), pick = ex[Math.floor(Math.random() * ex.length)];
@@ -1115,8 +1154,8 @@ function galleryList(list, query, sort) {
 function card(b, mine) {
   const d = document.createElement('div'), c = document.createElement('canvas'), n = document.createElement('div'), m = document.createElement('small'), r = document.createElement('div');
   const btn = (t, f, tip, off) => { const x = document.createElement('button'); x.textContent = t; x.title = tip; x.onclick = f; x.disabled = !!off; r.appendChild(x); };
-  d.className = 'card'; c.width = W; c.height = H; n.className = 'name'; n.textContent = b.name; r.className = 'row';
-  m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + FPS[b.speed] + ' a second' + (b.locked ? ' · locked' : '');
+  const size = bookSize(b); d.className = 'card'; c.width = size.w; c.height = size.h; n.className = 'name'; n.textContent = b.name; r.className = 'row';
+  m.textContent = b.pages.length + (b.pages.length === 1 ? ' page' : ' pages') + ', ' + FPS[b.speed] + ' a second · ' + size.name + (b.locked ? ' · locked' : '');
   const open = () => mine ? openBook(b) : (keep(copyOf(b, b.name)), openBook(doc));
   c.title = mine ? (b.locked ? 'Open (locked)' : 'Open') : 'Open a copy'; c.onclick = open;
   if (mine) {
@@ -1144,10 +1183,11 @@ function buildGallery() {
 let EX = null;
 function examples() {
   if (EX) return EX;
-  const keepSize = size, keepPat = pat;
+  const keepSize = size, keepPat = pat, keepW = W, keepH = H, keepN = N;
+  W = 256; H = 192; N = W * H;
   const E = (a, cx, cy, rx, ry, v = 1, p = 0) => { for (let y = Math.ceil(cy - ry); y <= cy + ry; y++) for (let x = Math.ceil(cx - rx); x <= cx + rx; x++) if (x >= 0 && y >= 0 && x < W && y < H && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 && (!v || PATS[p](x, y))) a[y * W + x] = v; };
   const L = (a, x0, y0, x1, y1, s = 1, v = 1, p = 0) => { size = s; pat = p; line(a, Math.round(x0), Math.round(y0), Math.round(x1), Math.round(y1), v); };
-  const book = (name, paper, speed, inks, n, f) => ({ id: 'ex-' + name, name, paper, speed, loop: true, pages: Array.from({ length: n }, (_, i) => { const pg = blankPage(); pg.c = inks; f(pg.l[0], pg.l[1], i, i / n); return pg; }) });
+  const book = (name, paper, speed, inks, n, f) => ({ id: 'ex-' + name, name, paper, w: 256, h: 192, speed, loop: true, pages: Array.from({ length: n }, (_, i) => { const pg = blankPage(); pg.c = inks; f(pg.l[0], pg.l[1], i, i / n); return pg; }) });
   const rnd = seed => () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const rabbit = (a, x, y, lean, tuck) => {                 // faces right; lean tips the ears back, tuck folds the legs in the air
     E(a, x - 15, y - 3, 4, 4); E(a, x, y, 15, 10 - tuck); E(a, x + 13, y - 11, 8, 7);
@@ -1257,11 +1297,11 @@ function examples() {
   picnic.pages[0].h = 3; picnic.pages[2].h = 2; picnic.pages[0].s = [false, true, false]; picnic.pages[7].s = [true, false, false];
   rain.pages[0].h = 2; rain.pages[6].h = 3; rain.pages[0].s = [false, true, false]; rain.pages[3].s = [false, false, true];
   chase.pingpong = true; chase.pages[0].h = 2; chase.pages[5].h = 2; chase.pages[9].h = 3; chase.pages[0].s = [true, false, false]; chase.pages[9].s = [false, false, true];
-  size = keepSize; pat = keepPat; return EX;
+  size = keepSize; pat = keepPat; W = keepW; H = keepH; N = keepN; return EX;
 }
 
 // ---- buttons and keys ----
-SIZES.forEach(s => { const b = document.createElement('button'); b.className = 'dot'; b.title = 'Size ' + s; b.innerHTML = `<i style="width:${s * 2 + 2}px;height:${s * 2 + 2}px"></i>`; b.onclick = () => { size = s; refresh(); }; $('sizes').appendChild(b); });
+BRUSHSIZES.forEach(s => { const b = document.createElement('button'); b.className = 'dot'; b.title = 'Size ' + s; b.innerHTML = `<i style="width:${s * 2 + 2}px;height:${s * 2 + 2}px"></i>`; b.onclick = () => { size = s; refresh(); }; $('sizes').appendChild(b); });
 ['Solid', 'Checks', 'Dots', 'Stripes'].forEach((n, i) => {
   const b = document.createElement('button'), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 4;
   g.fillStyle = '#2a211c'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (PATS[i](x, y)) g.fillRect(x, y, 1, 1);
@@ -1377,7 +1417,7 @@ $('g-file').onchange = e => {
   f.text().then(restoreBackup).catch(err => alert('Could not read that backup (' + err.message + '). Nothing was added.'));
   e.target.value = '';
 };
-on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
+on('s-new', newBookAsked); on('g-new', newBookAsked); on('g-open', () => $('file').click());
 on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
 const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
 on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
@@ -1427,7 +1467,7 @@ function selftest() {
   let bad = false; try { fromFile('{"hopbook":1,"w":256,"h":192,"pages":[{"l":["AA","AA"],"c":[0,1]}]}'); } catch (e) { bad = true; } ok('a damaged file is refused', bad);
   const ex = examples(), ink = pg => pg.l[0].some(v => v) || pg.l[1].some(v => v), both = pg => pg.l[0].some(v => v) && pg.l[1].some(v => v);
   const oldIds = ex.slice(0, 5).map(b => b.id).join();
-  ok('nine examples: the five old ones are unchanged', ex.length === 9 && oldIds === 'ex-Hop along,ex-Bounce,ex-Carrot day,ex-Night watch,ex-Rainy day' && ex.every(b => b.pages.length >= 12 && b.pages.every(ink)));
+  ok('nine examples: the five old ones are unchanged and all are Classic', ex.length === 9 && oldIds === 'ex-Hop along,ex-Bounce,ex-Carrot day,ex-Night watch,ex-Rainy day' && ex.every(b => b.pages.length >= 12 && b.pages.every(ink) && b.w === 256 && b.h === 192));
   const newer = ex.slice(5);
   ok('the four new examples show holds, sounds, bouncing, four inks and new paper', newer.every(b => b.pages.length >= 12) && newer.some(b => b.pingpong) && newer.some(b => b.pages.some(p => p.h > 1)) && newer.some(b => b.pages.some(p => p.s.some(Boolean))) && newer.some(b => b.pages.some(p => p.c[0] !== p.c[1] && both(p))) && newer.some(b => b.pages.some(p => p.c.includes(3))) && newer.some(b => b.paper >= 2) && new Set(newer.map(b => b.id)).size === 4);
   ok('making the examples leaves the brush alone', size === 8 && pat === 1);
@@ -1818,6 +1858,36 @@ function selftest() {
   openBook(doc); pasteSel();
   ok('the selection clipboard survives opening another book', doc.name === 'Clip B' && doc.pages[0].l[0][12 * W + 20] === 1 && doc.pages[0].l[0][13 * W + 21] === 1 && selActive());
   clip = null; sel = null;
+  ok('the five page sizes have plain names and exact dimensions', PAGESIZES.map(s => s.name + ':' + s.w + 'x' + s.h).join() === 'Classic:256x192,Wide:320x180,Square:240x240,Tall:180x320,Big:512x384' && parseSizeChoice('tall') === PAGESIZES[3] && parseSizeChoice('512 x 384') === PAGESIZES[4] && !parseSizeChoice('Huge'));
+  const big = newBook(PAGESIZES[4]), bigMark = (big.h - 1) * big.w + (big.w - 1);
+  big.pages[0].l[1][bigMark] = 1;
+  const bigBack = fromFile(JSON.stringify(packBook(big)));
+  ok('a Big book round trips its far corner and its dimensions', bigBack.w === 512 && bigBack.h === 384 && bigBack.pages[0].l[1][bigMark] === 1 && bigBack.pages[0].l[0].length === 512 * 384);
+  const allSizes = PAGESIZES.every(size => { const b = newBook(size), q = (b.h - 1) * b.w + b.w - 1; b.pages[0].l[0][q] = 1; const back = fromFile(JSON.stringify(packBook(b))); return back.w === size.w && back.h === size.h && back.pages[0].l[0][q] === 1; });
+  ok('all five page sizes keep their pixels through a file', allSizes);
+  const badSize = JSON.parse(JSON.stringify(packBook(big))); badSize.w = 300; let badSizeCaught = false;
+  try { fromFile(JSON.stringify(badSize)); } catch (e) { badSizeCaught = true; }
+  const badSize2 = JSON.parse(JSON.stringify(packBook(big))); badSize2.w = 512; badSize2.h = 180; let badSize2Caught = false;
+  try { fromFile(JSON.stringify(badSize2)); } catch (e) { badSize2Caught = true; }
+  ok('a page size outside the five is refused', badSizeCaught && badSize2Caught);
+  const oldClassic = newBook(), oldClassicJson = JSON.parse(JSON.stringify(packBook(oldClassic))); delete oldClassicJson.w; delete oldClassicJson.h;
+  const oldClassicBack = fromFile(JSON.stringify(oldClassicJson));
+  ok('an old file without dimensions opens as Classic', oldClassicBack.w === 256 && oldClassicBack.h === 192);
+  const cornerTall = withPageSize(180, 320, () => { const pg = blankPage(); stampAt(pg.l[0], 4, 179, 319, 1); return pg.l[0].some((v, i) => v && i % 180 === 179); });
+  const cornerBig = withPageSize(512, 384, () => { const pg = blankPage(); stampAt(pg.l[0], 4, 511, 383, 1); return pg.l[0].some((v, i) => v && i % 512 === 511); });
+  ok('drawing at the far corner of Tall and Big lands on the page', cornerTall && cornerBig);
+  const tall = newBook(PAGESIZES[3]), tallCanvas = document.createElement('canvas');
+  showOn(tallCanvas, tall);
+  const tallPage = withPageSize(180, 320, () => pageCanvas(tall.pages[0]));
+  const tallCard = card(tall, true);
+  ok('thumbnails, page exports and gallery cards take the book size', tallCanvas.width === 180 && tallCanvas.height === 320 && tallPage.width === 180 && tallPage.height === 320 && tallCard.querySelector('canvas').width === 180 && tallCard.querySelector('small').textContent.includes('Tall'));
+  const oldBrowserSize = newBook(); delete oldBrowserSize.w; delete oldBrowserSize.h;
+  ok('a browser book without a size is Classic', bookSize(oldBrowserSize) === PAGESIZES[0]);
+  openBook(oldBrowserSize);
+  ok('an old browser book opens as Classic and gets a size', W === 256 && H === 192 && oldBrowserSize.w === 256 && oldBrowserSize.h === 192);
+  const tallGif = withPageSize(180, 320, () => gif(1));
+  const tallFit = withPageSize(180, 320, () => fitRect(400, 100));
+  ok('GIF and trace fitting follow a Tall page', (tallGif[6] | tallGif[7] << 8) === 180 && (tallGif[8] | tallGif[9] << 8) === 320 && tallFit.x === 0 && tallFit.y === 137 && tallFit.w === 180 && tallFit.h === 45);
   doc = keepDoc; cur = keepCur; undoS = []; redoS = [];
   const hadBridge = 'Hopbook' in window, keptBridge = window.Hopbook, sent = [];
   window.Hopbook = { save: (...args) => sent.push(args) };
@@ -1825,7 +1895,7 @@ function selftest() {
   if (hadBridge) window.Hopbook = keptBridge; else delete window.Hopbook;
   ok('the Android download bridge gets the bytes, name and type', bridged && sent.length === 1 && sent[0][0] === 'test.json' && sent[0][1] === 'e30=' && sent[0][2] === 'application/json' && !saveViaAndroid('x', 'data:,x', 'text/plain'));
   ok('Android back leaves each screen and passes from the title page', typeof window.androidBack === 'function' && backTarget('editor') === 'gallery' && backTarget('gallery') === 'splash' && backTarget('settings') === 'splash' && backTarget('splash') === null);
-  const gifs = [doc, ...ex].map(b => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); });
+  const gifs = [doc, ...ex].map(b => { const size = bookSize(b); return withPageSize(size.w, size.h, () => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); }); });
   document.body.innerHTML = `<pre id="selftest">${t.some(x => x.startsWith('FAIL')) ? 'FAIL' : 'PASS'}\n${t.join('\n')}\n${gifs.join('\n')}</pre>`;
 }
 layoutForScreen();

@@ -15,7 +15,7 @@
     <p class="tag">a flipbook that hops</p>
     <div class="row">
       <button id="s-cont" hidden></button>
-      <button id="s-new">New book</button>
+      <button id="s-new" title="New book (choose a page size)">New book</button>
       <button id="s-gal">Gallery</button>
       <button id="s-help">Help</button>
       <button id="s-settings">Settings</button>
@@ -24,7 +24,7 @@
   <figure><canvas id="s-show" class="show" width="256" height="192"></canvas><figcaption id="s-cap"></figcaption></figure>
 </section>
 <section id="gallery" class="screen" aria-label="Gallery">
-  <div class="top"><h1>Gallery</h1><button id="g-new">New book</button><button id="g-open">Open file</button>
+  <div class="top"><h1>Gallery</h1><button id="g-new" title="New book (choose a page size)">New book</button><button id="g-open">Open file</button>
     <button id="g-backup" title="Write all your books into one file">Back up everything</button><button id="g-restore" title="Read books back from a backup file">Restore</button>
     <input id="g-search" type="search" placeholder="Search books" title="Search your books by name">
     <select id="g-sort" title="Sort the books"><option value="newest">Newest first</option><option value="name">By name</option></select>
@@ -91,6 +91,7 @@
       <dt>Record</dt><dd>Record one microphone track while the animation plays once.</dd>
       <dt>Make GIF</dt><dd>Save the animation as a GIF at 1x, 2x or 4x.</dd>
       <dt>Page PNG / Sprite sheet</dt><dd>Save the current page, or every page in one image.</dd>
+      <dt>Page sizes</dt><dd>New book asks for Classic, Wide, Square, Tall or Big; a book keeps its size for life.</dd>
       <dt>Make video</dt><dd>Save the animation and its sound as a webm.</dd>
       <dt>Save file / Open file</dt><dd>Keep a book as a .json file or open one.</dd>
       <dt>Gallery</dt><dd>Search, sort, duplicate, lock, back up and restore your books.</dd>
