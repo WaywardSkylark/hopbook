@@ -438,6 +438,20 @@ function nextWalk() {
   walkStep++; showWalkStep();
 }
 function openHelp(from) { helpBack = from; screen('help'); }
+function backTarget(screenName) {
+  if (screenName === 'editor') return 'gallery';
+  if (screenName === 'gallery' || screenName === 'settings') return 'splash';
+  if (screenName === 'help') return helpBack;
+  return null;
+}
+function androidBack() {
+  if ($('walk') && !$('walk').hidden) { finishWalk(); return true; }
+  if (document.body.classList.contains('drawer-open')) { toggleDrawer(); return true; }
+  const target = backTarget(document.body.dataset.screen);
+  if (!target) return false;
+  screen(target); return true;
+}
+window.androidBack = androidBack;
 
 // ---- screen ----
 let thumbs = [], dragPage = null, gallerySort = 'newest', galleryQuery = '';
@@ -801,7 +815,21 @@ function fromFile(text) {                                   // a file from outsi
       if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
       return { l: p.l.map(unpack), c: [0, 1].map(k => ok(p.c[k]) && p.c[k] >= 0 && p.c[k] < 3 ? p.c[k] : k), h: p.h === undefined ? 1 : p.h, s: p.s === undefined ? [false, false, false] : p.s.slice() }; }) };
 }
-function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function saveViaAndroid(name, dataUrl, mime) {
+  if (!window.Hopbook || typeof window.Hopbook.save !== 'function') return false;
+  const cut = dataUrl.indexOf(',');
+  window.Hopbook.save(name, cut >= 0 ? dataUrl.slice(cut + 1) : dataUrl, mime || 'application/octet-stream');
+  return true;
+}
+function download(name, blob) {
+  if (window.Hopbook && typeof window.Hopbook.save === 'function') {
+    const reader = new FileReader();
+    reader.onload = () => { try { saveViaAndroid(name, String(reader.result), blob.type); } catch (e) {} };
+    reader.readAsDataURL(blob);
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 const gifDelay = p => Math.max(2, Math.round(100 / FPS[doc.speed] * holdOf(p)));
 function pageCanvas(p, paper = doc.paper, hide = hidden) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -1444,6 +1472,12 @@ function selftest() {
   doc = { id: 'l', name: 'Limit', paper: 0, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; undoS = []; for (let i = 0; i < 70; i++) snap();
   ok('undo keeps at most 60 steps', undoS.length === 60);
   doc = keepDoc; cur = keepCur; undoS = []; redoS = [];
+  const hadBridge = 'Hopbook' in window, keptBridge = window.Hopbook, sent = [];
+  window.Hopbook = { save: (...args) => sent.push(args) };
+  const bridged = saveViaAndroid('test.json', 'data:application/json;base64,e30=', 'application/json');
+  if (hadBridge) window.Hopbook = keptBridge; else delete window.Hopbook;
+  ok('the Android download bridge gets the bytes, name and type', bridged && sent.length === 1 && sent[0][0] === 'test.json' && sent[0][1] === 'e30=' && sent[0][2] === 'application/json' && !saveViaAndroid('x', 'data:,x', 'text/plain'));
+  ok('Android back leaves each screen and passes from the title page', typeof window.androidBack === 'function' && backTarget('editor') === 'gallery' && backTarget('gallery') === 'splash' && backTarget('settings') === 'splash' && backTarget('splash') === null);
   const gifs = [doc, ...ex].map(b => { doc = b; const g = gif(1); let s = ''; for (const v of g) s += String.fromCharCode(v); return 'GIF:' + btoa(s); });
   document.body.innerHTML = `<pre id="selftest">${t.some(x => x.startsWith('FAIL')) ? 'FAIL' : 'PASS'}\n${t.join('\n')}\n${gifs.join('\n')}</pre>`;
 }
