@@ -309,7 +309,7 @@ function ghostPages() {
   if (!onion || timer) return [];
   const g = [];
   for (let k = 1; k <= ghostBack; k++) if (cur - k >= 0) g.push({ p: doc.pages[cur - k], shade: 4 + k });
-  if (ghostAhead && cur + 1 < doc.pages.length) g.push({ p: doc.pages[cur + 1], shade: 4 });
+  if (ghostAhead && cur + 1 < doc.pages.length) g.push({ p: doc.pages[cur + 1], shade: 8 });
   return g;
 }
 const draw = () => { paint(ctx, img, indices(doc.pages[cur], ghostPages(), hidden)); drawOverlay(); };
@@ -1479,9 +1479,12 @@ function selftest() {
   cur = 3; onion = true; ghostBack = 2; ghostAhead = true;
   doc.pages[2].l[0][0] = 1; doc.pages[1].l[0][1] = 1; doc.pages[4].l[0][2] = 1;
   const gp = ghostPages(), gi = indices(doc.pages[3], gp);
-  ok('ghost shows two pages back and the page after, further back fainter', gp.length === 3 && gp[0].p === doc.pages[2] && gp[0].shade === 5 && gp[1].p === doc.pages[1] && gp[1].shade === 6 && gp[2].p === doc.pages[4] && gi[0] === 5 && gi[1] === 6 && gi[2] === 4);
+  ok('ghost shows two pages back and the page after, further back fainter', gp.length === 3 && gp[0].p === doc.pages[2] && gp[0].shade === 5 && gp[1].p === doc.pages[1] && gp[1].shade === 6 && gp[2].p === doc.pages[4] && gp[2].shade === 8 && gi[0] === 5 && gi[1] === 6 && gi[2] === 8);
   hidden = [true, false]; const gh = indices(doc.pages[3], gp, hidden);
   ok('hiding a layer keeps it out of ghosts too', gh[0] === 0 && gh[1] === 0 && gh[2] === 0);
+  const ghostContrast = (p, s) => { const c = PAL[p][s], b = PAL[p][0]; return Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]) + Math.abs(c[2] - b[2]); };
+  const ghostTints = PAL.every((p, i) => p[5][0] > p[5][2] && p[8][2] > p[8][0] && ghostContrast(i, 5) > ghostContrast(i, 6) && ghostContrast(i, 6) > ghostContrast(i, 7) && ghostContrast(i, 8) > 30);
+  ok('ghosts are warm before and cool after, and fainter with distance', ghostTints);
   hidden = [false, false]; onion = false;
   ok('ghost off means no ghost pages', ghostPages().length === 0);
   onion = true; ghostBack = 1; ghostAhead = false;
@@ -1712,6 +1715,11 @@ function selftest() {
   doc = { id: 'paper', name: 'Paper', paper: 2, speed: 5, loop: true, pages: [blankPage()] }; cur = 0; layer = 0; doc.pages[0].c = [3, 2]; doc.pages[0].l[0][8] = 1;
   const paperBack = fromFile(toFile());
   ok('new papers and the Sky ink survive the file round trip', paperBack.paper === 2 && paperBack.pages[0].c.join() === '3,2' && paperBack.pages[0].l[0][8] === 1);
+  const skyGif = gif(1), skyAt = 13 + 4 * 3;
+  ok('the GIF palette carries the four inks and has eight slots', skyGif[6] === 0 && skyGif[7] === 1 && skyGif[skyAt] === PAL[2][4][0] && skyGif[skyAt + 1] === PAL[2][4][1] && skyGif[skyAt + 2] === PAL[2][4][2]);
+  const oldPaper = { id: 'oldp', name: 'Old paper', paper: 1, speed: 5, loop: true, pages: [blankPage()] }; oldPaper.pages[0].c = [2, 1];
+  const oldBack = fromFile(JSON.stringify(packBook(oldPaper)));
+  ok('an old night book with Berry ink opens unchanged', oldBack.paper === 1 && oldBack.pages[0].c.join() === '2,1');
   const badPaper = JSON.parse(toFile()); badPaper.paper = 4; let badPaperCaught = false;
   try { fromFile(JSON.stringify(badPaper)); } catch (e) { badPaperCaught = true; }
   const badInk = JSON.parse(toFile()); badInk.pages[0].c[0] = 4; let badInkCaught = false;
