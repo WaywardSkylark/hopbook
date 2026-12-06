@@ -121,11 +121,13 @@ function copySel() {
   refresh();
 }
 function cutSel() {
+  if (!needShown(layer)) return;
   if (!selActive()) return say('Select a box with the Select tool first.');
   copySel(); snap(); clearBox(doc.pages[cur].l[layer], sel.x, sel.y, sel.w, sel.h); changed();
   say('Cut a ' + sel.w + ' x ' + sel.h + ' box. Paste it where you want it.');
 }
 function pasteSel() {
+  if (!needShown(layer)) return;
   if (!clip) return say('Nothing to paste: copy or cut a box first.');
   snap();
   blitData(doc.pages[cur].l[layer], clip.d, clip.x, clip.y, clip.w, clip.h);
@@ -134,6 +136,7 @@ function pasteSel() {
   say('Pasted at the place it came from. Drag it to move it.');
 }
 function flipSel(sideways) {
+  if (!needShown(layer)) return;
   if (!selActive()) return say('Select a box with the Select tool first.');
   snap();
   const a = doc.pages[cur].l[layer], d = regionData(a, sel.x, sel.y, sel.w, sel.h), w = sel.w, h = sel.h;
@@ -141,6 +144,7 @@ function flipSel(sideways) {
   changed(); say(sideways ? 'Flipped the box sideways.' : 'Flipped the box upside down.');
 }
 function deleteSel() {
+  if (!needShown(layer)) return;
   if (!selActive()) return say('Select a box with the Select tool first.');
   snap(); clearBox(doc.pages[cur].l[layer], sel.x, sel.y, sel.w, sel.h); changed();
   say('Deleted what was in the box. Undo brings it back.');
@@ -246,17 +250,26 @@ function removePage(i) {
 }
 // ---- front and back: visibility is only a view, never saved; the other three commands change the page ----
 const layerShown = (i = layer) => !hidden[i];
+const layerName = i => i ? 'back' : 'front';
+function needShown(...which) {
+  const i = which.find(k => hidden[k]);
+  if (i === undefined) return true;
+  say('The ' + layerName(i) + ' layer is hidden. Press Show ' + layerName(i) + ' first.');
+  return false;
+}
 function toggleHidden(i) {
   hidden[i] = !hidden[i]; rebuildStrip(); refresh();
   say((i ? 'Back' : 'Front') + ' layer ' + (hidden[i] ? 'hidden: it is still there, but not shown or played.' : 'shown again.'));
 }
 function swapLayers() {
+  if (!needShown(0, 1)) return;
   snap();
   const p = doc.pages[cur];
   [p.l[0], p.l[1]] = [p.l[1], p.l[0]]; [p.c[0], p.c[1]] = [p.c[1], p.c[0]];
   changed(); say('Swapped the front and back layers on this page.');
 }
 function mergeLayer() {
+  if (!needShown(0, 1)) return;
   if (layer === 1) return say('Merge down joins the front layer into the back. Choose Front first.');
   snap();
   const p = doc.pages[cur];
@@ -265,6 +278,7 @@ function mergeLayer() {
   say('Merged the front into the back; the front is empty now. Undo brings it back.');
 }
 function copyLayerToNext() {
+  if (!needShown(layer)) return;
   const src = doc.pages[cur];
   if (cur === doc.pages.length - 1) {
     const p = blankPage(); p.c = src.c.slice(); p.l[layer] = src.l[layer].slice();
@@ -330,9 +344,20 @@ function clampPan() {
   const mx = Math.max(0, (bw - st.clientWidth) / 2), my = Math.max(0, (bh - st.clientHeight) / 2);
   panX = Math.max(-mx, Math.min(mx, panX)); panY = Math.max(-my, Math.min(my, panY));
 }
+// Keep the page point under the pointer still while zooming; the pan is clamped only if the page edge needs it.
+function panForZoom(z, clientX, clientY, r, scx, scy, bw, bh) {
+  const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;
+  return [clientX - scx - (fx - .5) * bw * z, clientY - scy - (fy - .5) * bh * z];
+}
+function zoomTo(z, clientX, clientY) {
+  const st = $('stage').getBoundingClientRect(), r = cv.getBoundingClientRect();
+  if (r.width && r.height) [panX, panY] = panForZoom(z, clientX, clientY, r, st.left + st.width / 2, st.top + st.height / 2, cv.offsetWidth, cv.offsetHeight);
+  zoom = z; if (zoom === 1) spaceDown = false; applyZoom(); refresh();
+  say(zoom === 1 ? 'Zoom off: the whole page.' : 'Zoomed ' + zoom + 'x around the pointer. Drag with the middle button, or hold Space and drag, to look around.');
+}
 function setZoom(z) {
-  zoom = z; panX = 0; panY = 0; if (zoom === 1) spaceDown = false; applyZoom(); refresh();
-  say(zoom === 1 ? 'Zoom off: the whole page.' : 'Zoomed ' + zoom + 'x. Drag with the middle button, or hold Space and drag, to look around.');
+  const st = $('stage').getBoundingClientRect();
+  zoomTo(z, st.left + st.width / 2 + panX, st.top + st.height / 2 + panY);
 }
 
 // ---- pointer ----
@@ -348,7 +373,7 @@ cv.addEventListener('pointerdown', e => {
   }
   if (e.button > 0) return;
   stop();
-  if (!layerShown()) { say('The ' + (layer ? 'back' : 'front') + ' layer is hidden. Press Show ' + (layer ? 'back' : 'front') + ' to draw on it.'); return; }
+  if (!needShown(layer)) return;
   cv.setPointerCapture(e.pointerId);
   const [x, y] = at(e), a = doc.pages[cur].l[layer];
   if (tool === 'select') { beginSelect(x, y); return; }
@@ -384,7 +409,7 @@ cv.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); }
 cv.addEventListener('wheel', e => {
   if (!e.deltaY) return;
   const z = zoomStep(zoom, e.deltaY < 0);
-  if (z !== zoom) setZoom(z);
+  if (z !== zoom) zoomTo(z, e.clientX, e.clientY);
   e.preventDefault();
 }, { passive: false });
 
@@ -561,7 +586,7 @@ SIZES.forEach(s => { const b = document.createElement('button'); b.className = '
   b.className = 'pat'; b.title = n; b.style.backgroundImage = `url(${c.toDataURL()})`; b.style.backgroundSize = '8px 8px'; b.style.imageRendering = 'pixelated';
   b.onclick = () => { pat = i; refresh(); }; $('pats').appendChild(b);
 });
-INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
+INKNAMES.forEach((n, i) => { const b = document.createElement('button'); b.className = 'sw'; b.textContent = n; b.onclick = () => { if (!needShown(layer)) return; snap(); doc.pages[cur].c[layer] = i; changed(); }; $('inks').appendChild(b); });
 STAMPS.forEach((st, i) => {
   const b = document.createElement('button'); b.className = 'stampbtn'; b.textContent = st.name; b.title = 'Place a ' + st.name.toLowerCase();
   b.onclick = () => { stampNo = i; tool = 'stamp'; say('Stamp: ' + st.name + '. Click the page to place it.'); refresh(); };
@@ -583,7 +608,7 @@ on('undo', () => swapHistory(undoS, redoS)); on('redo', () => swapHistory(redoS,
 on('zoom', () => setZoom(zoom === 1 ? 2 : zoom === 2 ? 4 : 1));
 on('hide0', () => toggleHidden(0)); on('hide1', () => toggleHidden(1));
 on('swap', swapLayers); on('merge', mergeLayer); on('lnext', copyLayerToNext);
-on('clear', () => { snap(); doc.pages[cur].l[layer].fill(0); changed(); });
+on('clear', () => { if (!needShown(layer)) return; snap(); doc.pages[cur].l[layer].fill(0); changed(); });
 on('sel-copy', copySel); on('sel-cut', cutSel); on('sel-paste', pasteSel);
 on('sel-flipx', () => flipSel(true)); on('sel-flipy', () => flipSel(false)); on('sel-del', deleteSel);
 on('onion', () => { onion = !onion; say(onion ? 'Ghost on: the page before shows faintly, to draw the next step over.' : 'Ghost off.'); refresh(); });
@@ -595,7 +620,7 @@ on('play', play); on('loop', () => { doc.loop = !doc.loop; changed(); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
 on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
-on('del', () => { stop(); if (doc.pages.length < 2 || !confirm('Remove page ' + (cur + 1) + '? You can undo this with Ctrl+Z.')) return; removePage(cur); });
+on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
 on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
@@ -735,6 +760,23 @@ function selftest() {
   swapHistory(undoS, redoS);
   ok('the new page from copy can be undone', doc.pages.length === pn && cur === pn - 1);
   hidden = [false, false]; layer = 0;
+  doc = { id: 'ra', name: 'Review A', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  cur = 0; layer = 0; undoS = []; redoS = []; hidden = [true, false];
+  const hp = doc.pages[0]; hp.l[0][5] = 1; hp.l[1][6] = 1; hp.c = [2, 1];
+  sel = { i: 0, layer: 0, x: 4, y: 4, w: 4, h: 4 }; clip = { x: 4, y: 4, w: 4, h: 4, d: new Uint8Array(16).fill(1) };
+  $('clear').click(); document.querySelectorAll('#inks button')[1].click();
+  cutSel(); pasteSel(); flipSel(true); deleteSel(); mergeLayer(); swapLayers(); copyLayerToNext();
+  ok('every command refuses a hidden layer and changes nothing', hp.l[0][5] === 1 && hp.l[1][6] === 1 && hp.c[0] === 2 && doc.pages.length === 2 && hp.l[0].reduce((q, v) => q + v, 0) === 1);
+  hidden = [false, true]; layer = 0; swapLayers(); mergeLayer();
+  ok('swap and merge refuse while either layer is hidden', hp.c[0] === 2 && hp.l[0][5] === 1 && hp.l[1][6] === 1);
+  hidden = [false, false]; sel = null; clip = null;
+  const zr = { left: 100, top: 50, width: 256, height: 192 }, [zpx, zpy] = panForZoom(2, 164, 194, zr, 228, 146, 256, 192);
+  const zsx = 228 + zpx + (0.25 - 0.5) * 256 * 2, zsy = 146 + zpy + (0.75 - 0.5) * 192 * 2;
+  ok('wheel zoom keeps the point under the pointer still', Math.abs(zpx - 64) < 1e-9 && Math.abs(zpy + 48) < 1e-9 && Math.abs(zsx - 164) < 1e-9 && Math.abs(zsy - 194) < 1e-9);
+  doc = { id: 'rd', name: 'Remove', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] }; cur = 0; undoS = []; redoS = [];
+  $('del').click();
+  ok('removing a page asks nothing and says undo brings it back', doc.pages.length === 1 && $('say').textContent === 'Page removed. Undo brings it back.');
+  swapHistory(undoS, redoS); hidden = [false, false]; layer = 0; sel = null; clip = null;
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
