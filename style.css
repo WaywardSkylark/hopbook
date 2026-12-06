@@ -5,7 +5,8 @@ body { background: var(--meadow); background-image: radial-gradient(circle at 20
        font: 600 14px/1.3 "Adwaita Sans", "Noto Sans", system-ui, sans-serif; color: var(--ink); display: flex; flex-direction: column; user-select: none; }
 header { display: flex; align-items: flex-end; gap: 12px; padding: 6px 16px 0; height: 84px; flex: none; }
 h1 { font-size: 26px; margin: 0 0 10px; color: var(--cream); letter-spacing: 1px; text-shadow: 0 3px 0 var(--deep); }
-#bunny { width: 78px; height: 84px; flex: none; }
+#bunny { width: 78px; height: 84px; flex: none; cursor: pointer; border-radius: 12px; }
+#bunny:focus-visible { outline: 3px solid var(--carrot); }
 .bunny .ear { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .2s; }
 body.playing #bunny .ear.l, .bigbunny .ear.l { animation: wig .35s infinite alternate; }
 body.playing #bunny .ear.r, .bigbunny .ear.r { animation: wig .35s infinite alternate-reverse; }
@@ -216,9 +217,9 @@ body.mobile.wide #bar .spacer { display: none; }
 body.mobile.wide #barhide { top: 0; }
 body.mobile.wide #strip { flex: none; height: 54px; padding: 2px 0; }
 body.mobile.wide #strip canvas { height: 44px; width: auto; border-width: 2px; }
-body.mobile.wide #drawer { max-height: 92vh; }
-body.mobile.wide #drawerscroll { flex-direction: row; }
-body.mobile.wide #drawerscroll .panel { flex: 1; }
+/* sideways the tools take the side column's place; they never lie over the page */
+body.mobile.wide #drawer { left: auto; right: 0; top: 0; bottom: 0; width: 280px; max-height: none; border-top: 0; border-left: 3px solid var(--deep); border-radius: 0; transform: translateX(110%); }
+body.mobile.wide.drawer-open #drawer { transform: translateX(0); }
 body.mobile.wide #pagemenu[open] .menu { bottom: 8px; right: 288px; }
 body.mobile.wide.bar-hidden[data-screen=editor] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 body.mobile.wide.bar-hidden header { display: none; }
@@ -250,3 +251,8 @@ dialog .row { display: flex; gap: 8px; flex-wrap: wrap; }
 #viewer p { text-align: center; margin: 0 0 10px; }
 #viewer .row { justify-content: center; }
 #tellp { font-size: 16px; font-weight: 700; margin: 2px 0 14px; max-width: 360px; }
+/* gallery cards: buttons in even columns, and a long word wraps inside its button */
+.card .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px; }
+.card .row button { min-width: 0; padding-left: 4px; padding-right: 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+body.mobile .card .row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.mobile .card .row button { min-height: 40px; font-size: 13px; }

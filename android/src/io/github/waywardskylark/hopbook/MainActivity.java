@@ -25,7 +25,11 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.DisplayCutout;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -56,7 +60,20 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new Bridge(), "Hopbook");
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new Chrome());
-        setContentView(webView);
+        // the page sits inside the safe area, so a camera cutout never covers a button; the edge shows the meadow green
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setAttributes(lp);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(95, 174, 107));
+        root.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            DisplayCutout cut = insets.getDisplayCutout();
+            if (cut == null) v.setPadding(0, 0, 0, 0);
+            else v.setPadding(cut.getSafeInsetLeft(), cut.getSafeInsetTop(), cut.getSafeInsetRight(), cut.getSafeInsetBottom());
+            return insets;
+        });
+        setContentView(root);
         webView.loadUrl("file:///android_asset/index.html");
     }
 

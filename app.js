@@ -416,7 +416,13 @@ function pagesChanged(before, beforeCur) {
   record({ t: 'pages', before, beforeCur, after: doc.pages.slice(), afterCur: cur });
   changed(true);
 }
-function go(i) { cur = Math.max(0, Math.min(doc.pages.length - 1, i)); refresh(); }
+// the ink in use carries over: a layer that is still blank on the page you arrive at takes the ink you came with
+function carryInks(from, to) { let n = 0; [0, 1].forEach(k => { if (to.c[k] !== from.c[k] && !to.l[k].some(v => v)) { to.c[k] = from.c[k]; n++; } }); return n; }
+function go(i) {
+  const from = doc.pages[cur]; cur = Math.max(0, Math.min(doc.pages.length - 1, i));
+  if (!readOnly && from && doc.pages[cur] !== from && carryInks(from, doc.pages[cur])) dirty = true;
+  refresh();
+}
 function addPage(p, before = false) {
   if (doc.pages.length >= MAXPAGES) return say('The book is full: ' + MAXPAGES + ' pages.');
   const pagesBefore = doc.pages.slice(), beforeCur = cur, at = before ? cur : cur + 1;
@@ -714,6 +720,7 @@ function layoutForScreen(mobile = mobileQuery.matches) {
 function toggleDrawer() {
   if (!document.body.classList.contains('mobile')) return;
   drawerOpen = !drawerOpen; document.body.classList.toggle('drawer-open', drawerOpen);
+  if (drawerOpen && barHidden && document.body.classList.contains('wide')) togglePageBar();
   if (drawerOpen) $('drawerscroll').scrollTop = 0;
   $('drawertoggle').setAttribute('aria-expanded', String(drawerOpen)); $('drawer').setAttribute('aria-hidden', String(!drawerOpen));
 }
@@ -1473,7 +1480,8 @@ on('movelater', () => { stop(); movePage(cur, cur + 2); });
 on('reverse', () => { stop(); reversePages(); });
 on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
 on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
-on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
+on('togallery', () => screen('gallery')); on('bunny', () => screen('splash'));
+$('bunny').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); screen('splash'); } }; on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
 on('s-settings', () => screen('settings')); on('set-back', () => screen('splash'));
 on('drawertoggle', toggleDrawer); on('drawerclose', toggleDrawer); on('barhide', togglePageBar);
@@ -1748,6 +1756,10 @@ function selftest() {
   tell('Delete?', 'Delete', () => { told++; }); $('tellok').click();
   tell('Just so you know.'); const tellNote = $('tellno').hidden && $('tellok').textContent === 'OK'; $('tellok').click();
   ok('the message popup asks before deleting and only acts on its own button', tellAsk && tellKept && told === 1 && tellNote && !$('tellbox').open);
+  const inkA = blankPage(), inkB = blankPage(), inkC = blankPage(); inkA.c = [3, 2]; inkC.c = [0, 1]; inkC.l[0][5] = 1;
+  const carried = carryInks(inkA, inkB), kept = carryInks(inkA, inkC);
+  ok('the ink in use follows onto a blank layer and never recolours a drawn one', carried === 2 && inkB.c.join() === '3,2' && kept === 1 && inkC.c.join() === '0,2');
+  ok('the rabbit is a button back to the title page', $('bunny').getAttribute('role') === 'button' && $('bunny').tabIndex === 0 && typeof $('bunny').onclick === 'function');
   let effectsRun = !window.OfflineAudioContext; if (!effectsRun) { try { const oc = new OfflineAudioContext(1, 4410, 44100); EFFECTS.forEach(e => playEffect(e, null, oc)); effectsRun = true; } catch (e) {} }
   ok('each sound effect can be made without an error', effectsRun);
   muted = false; const soundsOn = soundForPage(doc.pages[0]); muted = true; const soundsOff = soundForPage(doc.pages[0]); muted = false;
