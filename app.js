@@ -562,11 +562,17 @@ function setZoom(z) {
 const mobileQuery = window.matchMedia('(max-width: 600px), (max-height: 500px)');   // a phone upright, or on its side
 let drawerOpen = false, barHidden = false;
 const sideways = (w, h) => w > h && h <= 500;
+const barLabels = wide => wide ? { dup: 'Copy', pingpong: 'Back & forth' } : { dup: 'Copy page', pingpong: 'There and back' };
+function applyBarLabels() {
+  const l = barLabels(document.body.classList.contains('wide'));
+  $('dup').textContent = l.dup; $('pingpong').textContent = l.pingpong;
+}
 function layoutForScreen(mobile = mobileQuery.matches) {
   const mainEl = document.querySelector('main'), stageEl = $('stage');
   const toolsPanel = document.querySelector('.panel[aria-label="Tools"]'), layersPanel = document.querySelector('.panel[aria-label="Layers"]');
   document.body.classList.toggle('mobile', mobile);
   document.body.classList.toggle('wide', mobile && sideways(innerWidth, innerHeight));
+  applyBarLabels();
   if (mobile) { if (toolsPanel.parentElement !== $('drawerscroll')) $('drawerscroll').append(toolsPanel, layersPanel); }
   else {
     if (toolsPanel.parentElement === $('drawerscroll')) { mainEl.insertBefore(toolsPanel, stageEl); mainEl.appendChild(layersPanel); }
@@ -1343,7 +1349,7 @@ function selftest() {
   const badPb = JSON.parse(toFile()); badPb.pingpong = 'yes'; let badPbCaught = false;
   try { fromFile(JSON.stringify(badPb)); } catch (e) { badPbCaught = true; }
   ok('a non-boolean play mode is refused', badPbCaught);
-  refresh(); ok('the there and back button shows when it is on', $('pingpong').textContent === 'There and back' && $('pingpong').classList.contains('on'));
+  refresh(); ok('the there and back button shows when it is on', $('pingpong').textContent === barLabels(document.body.classList.contains('wide')).pingpong && $('pingpong').classList.contains('on'));
   doc = { id: 'snd', name: 'Sound', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   doc.pages[0].s = [true, false, true]; doc.pages[1].s = [false, true, false];
   ok('page sounds are chosen per page', pageEffects(doc.pages[0]).join() === 'boing,squeak' && pageEffects(doc.pages[1]).join() === 'thump' && pageEffects(doc.pages[2]).length === 0);
@@ -1465,6 +1471,12 @@ function selftest() {
   $('link1').click(); const stepped = doc.pages[0].c[1]; swapHistory(undoS, redoS);
   ok('the layer menu steps a layer to its next ink, and undo puts it back', stepped === 2 && doc.pages[0].c[1] === 1 && $('hide0').textContent === 'Hide');
   ok('a phone on its side gets the wide layout, an upright one and a desktop do not', sideways(844, 390) && !sideways(390, 844) && !sideways(1600, 900));
+  const wideLabels = barLabels(true), tallLabels = barLabels(false);
+  ok('a phone on its side uses short page-bar labels', wideLabels.dup === 'Copy' && wideLabels.pingpong === 'Back & forth' && tallLabels.dup === 'Copy page' && tallLabels.pingpong === 'There and back');
+  layoutForScreen(true); document.body.classList.add('wide'); barHidden = false; togglePageBar();
+  const wideHidden = document.body.classList.contains('bar-hidden') && getComputedStyle(document.querySelector('header')).display === 'none';
+  togglePageBar(); document.body.classList.remove('wide'); layoutForScreen(false);
+  ok('the side layout hide tab hides the whole right column', wideHidden);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
