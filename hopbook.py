@@ -77,7 +77,9 @@ def activate(app):
     window.present()
 
 
-app = Gtk.Application(application_id='io.github.waywardskylark.Hopbook')
+# a check runs on its own even while Hopbook is open; otherwise it would only open another window there
+app = Gtk.Application(application_id='io.github.waywardskylark.Hopbook',
+                      flags=Gio.ApplicationFlags.NON_UNIQUE if CHECK else Gio.ApplicationFlags.DEFAULT_FLAGS)
 app.exit_code = 0
 app.connect('activate', activate)
 app.run([])
