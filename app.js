@@ -29,7 +29,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
-let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
+let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
 let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
 let zoom = 1, panX = 0, panY = 0, panning = null, spaceDown = false;
 let hidden = [false, false];
@@ -516,9 +516,16 @@ function startTrack() {
   audioEl.play().catch(() => {});
 }
 function endRecording() { if (rec && rec.state !== 'inactive') rec.stop(); }
+function saveRecordedTrack(book, data) {
+  book.audio = data;
+  if (book === doc) { dirty = true; changed(); say('Track recorded. It is kept with the book and will play with the animation.'); }
+  else { store.put(book); refresh(); say('Track saved with "' + book.name + '".'); }
+}
 function startRecording() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return say('This browser cannot record from a microphone.');
+  const book = doc;
   navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+    if (book !== doc) { stream.getTracks().forEach(t => t.stop()); return say('The book changed while the microphone was being opened. Nothing was recorded.'); }
     if (timer) stop();
     recStream = stream; recChunks = []; recActive = true; soundDest = null;
     const type = window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : {};
@@ -529,7 +536,7 @@ function startRecording() {
       if (recStream) recStream.getTracks().forEach(t => t.stop());
       recStream = null;
       const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' }), reader = new FileReader();
-      reader.onload = () => { doc.audio = String(reader.result); dirty = true; changed(); say('Track recorded. It is kept with the book and will play with the animation.'); };
+      reader.onload = () => saveRecordedTrack(book, String(reader.result));
       reader.readAsDataURL(blob); rec = null; refresh();
     };
     rec.start();
@@ -548,7 +555,7 @@ function endVideo() {
   if (videoTrackEl) videoTrackEl.pause();
 }
 function makeVideo() {
-  const mime = videoMime();
+  const videoBook = doc, mime = videoMime();
   if (!mime) return say('This browser cannot make a video. GIF export is still there.');
   let ac = null;
   try { ac = audio(); } catch (err) {}
@@ -563,7 +570,7 @@ function makeVideo() {
   try { videoRec = new MediaRecorder(stream, { mimeType: mime }); } catch (e) { videoSrcNode = null; videoTrackEl = null; videoDest = null; return say('This browser cannot make a video. GIF export is still there.'); }
   videoRec.ondataavailable = e => { if (e.data && e.data.size) videoChunks.push(e.data); };
   videoRec.onstop = () => {
-    download(fileName() + '.webm', new Blob(videoChunks, { type: videoRec.mimeType || mime }));
+    download(fileName(videoBook) + '.webm', new Blob(videoChunks, { type: videoRec.mimeType || mime }));
     if (videoSrcNode) { try { videoSrcNode.disconnect(); } catch (e) {} }
     videoRec = null; videoTrackEl = null; videoSrcNode = null; videoDest = null; refresh();
     say('Video made with its sound. GIF export is still there.');
@@ -576,7 +583,7 @@ function makeVideo() {
 }
 // ---- playing ----
 function stop() {
-  if (timer) { clearInterval(timer); timer = null; refresh(); }
+  if (timer) { clearTimeout(timer); timer = null; refresh(); }
   if (audioEl) audioEl.pause();
   if (videoActive) endVideo();
   if (recActive) endRecording();
@@ -611,6 +618,8 @@ function stepPage(d) { stop(); go(cur + d); }
 // ---- keeping the book: in the browser, as a file, as a GIF ----
 function pack(a) { const b = new Uint8Array(N / 8); for (let i = 0; i < N; i++) if (a[i]) b[i >> 3] |= 1 << (i & 7); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }
 function unpack(s) { const b = atob(s), a = new Uint8Array(N); if (b.length !== N / 8) throw new Error('page size'); for (let i = 0; i < N; i++) a[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; return a; }
+const MAXTRACK = 12 * 1024 * 1024;
+const trackTooBig = audio => audio.length > MAXTRACK;
 const toFile = () => {
   const j = { hopbook: 1, name: doc.name, w: W, h: H, paper: doc.paper, speed: doc.speed, loop: doc.loop, pingpong: !!doc.pingpong, pages: doc.pages.map(p => ({ c: p.c, l: p.l.map(pack), h: holdOf(p), s: soundFlags(p) })) };
   if (doc.audio) j.audio = doc.audio;
@@ -621,6 +630,7 @@ function fromFile(text) {                                   // a file from outsi
   if (j.hopbook !== 1 || j.w !== W || j.h !== H || !Array.isArray(j.pages) || !j.pages.length || j.pages.length > MAXPAGES) throw new Error('not a Hopbook file');
   if (j.pingpong !== undefined && typeof j.pingpong !== 'boolean') throw new Error('bad play mode');
   if (j.audio !== undefined && (typeof j.audio !== 'string' || !j.audio.startsWith('data:audio/'))) throw new Error('bad recorded track');
+  if (j.audio !== undefined && trackTooBig(j.audio)) throw new Error('the recorded track is larger than 12 MB');
   return { id: newId(), name: typeof j.name === 'string' && j.name.trim() ? j.name.trim().slice(0, 60) : 'Opened book', paper: j.paper ? 1 : 0, speed: ok(j.speed) && j.speed >= 0 && j.speed < FPS.length ? j.speed : 4, loop: !!j.loop, pingpong: !!j.pingpong, audio: j.audio || null,
     pages: j.pages.map(p => { if (!Array.isArray(p.l) || p.l.length !== 2 || !Array.isArray(p.c)) throw new Error('bad page'); if (p.h !== undefined && !(ok(p.h) && p.h >= 1 && p.h <= 8)) throw new Error('bad hold');
       if (p.s !== undefined && (!Array.isArray(p.s) || p.s.length !== 3 || !p.s.every(v => typeof v === 'boolean'))) throw new Error('bad page sound');
@@ -684,7 +694,7 @@ function screen(name) {
   if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
-function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
+function openBook(b) { saveNow(); doc = b; cur = 0; undoS = []; redoS = []; dirty = false; lastId = b.id; sel = null; selecting = null; clip = null; hidden = [false, false]; holdSnap = false; screen('editor'); say('Draw a little on each page, then press Play and watch it hop.'); }
 function copyOf(b, name) { return { id: newId(), name, paper: b.paper, speed: b.speed, loop: b.loop, pingpong: !!b.pingpong, audio: b.audio || null, pages: b.pages.map(clonePage) }; }
 function keep(b) { doc = b; dirty = true; saveNow(); }            // put a book straight into the gallery
 function buildSplash() {
@@ -818,7 +828,12 @@ on('record', () => { if (recActive) { endRecording(); stop(); say('Recording sto
 on('removetrack', () => { if (!doc.audio) return say('There is no recorded track.'); if (audioEl) audioEl.pause(); doc.audio = null; changed(); say('Recorded track removed.'); });
 on('pingpong', () => { doc.pingpong = !doc.pingpong; changed(); say(doc.pingpong ? 'There and back on: play goes forward then back.' : 'There and back off: play only goes forward.'); });
 $('speed').oninput = e => { doc.speed = +e.target.value; const was = !!timer; stop(); if (was) play(); changed(); };
-$('hold').oninput = e => { snap(); doc.pages[cur].h = +e.target.value; changed(); say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.'); };
+$('hold').oninput = e => {
+  if (!holdSnap) { snap(); holdSnap = true; }
+  doc.pages[cur].h = +e.target.value; changed();
+  say('This page holds for ' + doc.pages[cur].h + ' beat' + (doc.pages[cur].h > 1 ? 's' : '') + '.');
+};
+$('hold').onchange = () => { holdSnap = false; };
 on('add', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p); });
 on('addbefore', () => { stop(); const p = blankPage(); p.c = doc.pages[cur].c.slice(); addPage(p, true); say('Empty page added before this one.'); });
 on('moveearlier', () => { stop(); movePage(cur, cur - 1); });
@@ -830,7 +845,7 @@ on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
 on('s-new', () => openBook(newBook())); on('g-new', () => openBook(newBook())); on('g-open', () => $('file').click());
 on('title', () => { const t = prompt('Name for this book', doc.name); if (t && t.trim()) { doc.name = t.trim().slice(0, 60); changed(); } });
-const fileName = () => (doc.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
+const fileName = (b = doc) => (b.name.replace(/[^\w \-]+/g, '').trim() || 'hopbook');
 on('save', () => download(fileName() + '.json', new Blob([toFile()], { type: 'application/json' })));
 on('gif', () => { download(fileName() + '.gif', new Blob([gif(2)], { type: 'image/gif' })); say('GIF made: ' + doc.pages.length + ' pages at ' + FPS[doc.speed] + ' a second.'); });
 on('video', makeVideo);
@@ -1080,6 +1095,18 @@ function selftest() {
   cur = 0; refresh(); $('removetrack').click();
   ok('removing the track clears it from the book', !doc.audio && $('say').textContent === 'Recorded track removed.');
   ok('the video exporter picks a webm codec and reports when it cannot', pickVideoMime(t => t.indexOf('vp8') >= 0) === 'video/webm;codecs=vp8,opus' && pickVideoMime(() => false) === null && $('video').textContent === 'Make video');
+  doc = { id: 'rbc', name: 'Review BC', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage()] };
+  cur = 0; undoS = []; holdSnap = false;
+  $('hold').value = '2'; $('hold').dispatchEvent(new Event('input'));
+  $('hold').value = '3'; $('hold').dispatchEvent(new Event('input'));
+  ok('dragging the hold slider records one undo step', undoS.length === 1 && holdOf(doc.pages[0]) === 3);
+  $('hold').dispatchEvent(new Event('change')); $('hold').value = '4'; $('hold').dispatchEvent(new Event('input'));
+  ok('a new hold drag records a new undo step', undoS.length === 2 && holdOf(doc.pages[0]) === 4 && holdSnap === true);
+  holdSnap = false;
+  const otherBook = { id: 'other', name: 'Other book', audio: null };
+  saveRecordedTrack(otherBook, 'data:audio/webm;base64,AAAA');
+  ok('a track that finishes after a book change goes to its own book', otherBook.audio === 'data:audio/webm;base64,AAAA' && !doc.audio && fileName(otherBook) === 'Other book');
+  ok('a recorded track over 12 MB is refused', trackTooBig({ length: MAXTRACK + 1 }) && !trackTooBig({ length: MAXTRACK }) && MAXTRACK === 12 * 1024 * 1024);
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
