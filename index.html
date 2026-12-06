@@ -16,6 +16,7 @@
       <button id="s-cont" hidden></button>
       <button id="s-new">New book</button>
       <button id="s-gal">Gallery</button>
+      <button id="s-help">Help</button>
     </div>
   </div>
   <figure><canvas id="s-show" class="show" width="256" height="192"></canvas><figcaption id="s-cap"></figcaption></figure>
@@ -30,6 +31,56 @@
   <h2>Your books</h2><p class="empty" id="g-none" hidden>Nothing here yet. Start a new book, or open a copy of an example below.</p><div class="grid" id="g-mine"></div>
   <h2>Examples</h2><div class="grid" id="g-ex"></div>
 </section>
+<section id="help" class="screen" aria-label="Help">
+  <div class="top"><h1>Help</h1><span class="spacer"></span><button id="h-back">Back</button></div>
+  <div class="helpcols">
+    <div class="helpcard"><h2>Drawing tools</h2><dl>
+      <dt>Pen (P)</dt><dd>Draw on the current layer.</dd>
+      <dt>Eraser (E)</dt><dd>Rub out on the current layer.</dd>
+      <dt>Fill (F)</dt><dd>Paint the blank area inside a closed outline.</dd>
+      <dt>Move (M)</dt><dd>Slide the whole current layer around the page.</dd>
+      <dt>Line</dt><dd>Drag from one end to the other; hold Shift for 45 degree steps.</dd>
+      <dt>Box</dt><dd>Drag corner to corner; hold Shift for a square.</dd>
+      <dt>Oval</dt><dd>Drag inside its box; hold Shift for a circle.</dd>
+      <dt>Select (S)</dt><dd>Drag a box, then drag it or use Copy, Cut, Paste, Flip and Delete.</dd>
+      <dt>Stamp</dt><dd>Pick one of eight pictures and a size, then click the page.</dd>
+      <dt>Trace picture</dt><dd>Put your own image file into the back layer and adjust the level or dither.</dd>
+      <dt>Size and Pattern</dt><dd>Change the brush for Pen, Eraser and the shape tools.</dd>
+    </dl></div>
+    <div class="helpcard"><h2>Keys</h2><dl>
+      <dt>P E F M</dt><dd>Pen, Eraser, Fill, Move.</dd>
+      <dt>S</dt><dd>Select tool.</dd>
+      <dt>1 / 2</dt><dd>Front or back layer.</dd>
+      <dt>Left / Right</dt><dd>Page before or after; Right at the end makes a page.</dd>
+      <dt>Home / End</dt><dd>First or last page.</dd>
+      <dt>, / .</dt><dd>Step one page back or forward.</dd>
+      <dt>Space</dt><dd>Play or stop; when zoomed, hold Space and drag to pan.</dd>
+      <dt>N / D</dt><dd>New page / copy this page.</dd>
+      <dt>O</dt><dd>Ghost on or off.</dd>
+      <dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo.</dd>
+      <dt>Ctrl+C / X / V</dt><dd>Copy, cut and paste the selection.</dd>
+      <dt>Delete</dt><dd>Delete what is in the selection.</dd>
+      <dt>Esc</dt><dd>Drop the selection.</dd>
+      <dt>Shift</dt><dd>Snap a line to 45 degrees or make a box or oval square while dragging.</dd>
+      <dt>Mouse wheel</dt><dd>Zoom in and out around the pointer.</dd>
+      <dt>Middle drag</dt><dd>Pan when zoomed.</dd>
+    </dl></div>
+    <div class="helpcard"><h2>Pages, sound and files</h2><dl>
+      <dt>Ghost buttons</dt><dd>Show 1, 2 or 3 pages back, and optionally the page after.</dd>
+      <dt>Hold</dt><dd>Keep a page on screen for 1 to 8 beats.</dd>
+      <dt>Page sounds</dt><dd>Boing, Thump and Squeak can each be turned on for a page.</dd>
+      <dt>Record</dt><dd>Record one microphone track while the animation plays once.</dd>
+      <dt>Make GIF</dt><dd>Save the animation as a GIF at 1x, 2x or 4x.</dd>
+      <dt>Page PNG / Sprite sheet</dt><dd>Save the current page, or every page in one image.</dd>
+      <dt>Make video</dt><dd>Save the animation and its sound as a webm.</dd>
+      <dt>Save file / Open file</dt><dd>Keep a book as a .json file or open one.</dd>
+      <dt>Gallery</dt><dd>Search, sort, duplicate, lock, back up and restore your books.</dd>
+    </dl></div>
+  </div>
+</section>
+<div id="walk" role="dialog" aria-modal="true" aria-labelledby="walktext" hidden>
+  <div class="walkbox"><span id="walkbunny"></span><div><p id="walktext"></p><div class="row"><button id="walknext">Next</button><button id="walkskip">Skip</button></div></div></div>
+</div>
 <header>
   <svg id="bunny" class="bunny" viewBox="0 0 78 84" aria-hidden="true">
     <ellipse class="ear l" cx="27" cy="24" rx="8" ry="22" fill="#fffaf0" stroke="#2f6b43" stroke-width="3"/>
@@ -43,7 +94,7 @@
   <h1>Hopbook</h1>
   <div id="say" role="status">Draw a little on each page, then press Play and watch it hop.</div>
   <div class="spacer"></div>
-  <button id="title" title="Rename this book"></button><button id="togallery" title="All your books and the examples">Gallery</button>
+  <button id="title" title="Rename this book"></button><button id="e-help" title="Every tool and key">Help</button><button id="togallery" title="All your books and the examples">Gallery</button>
 </header>
 <main>
   <section class="panel" aria-label="Tools">

@@ -56,8 +56,22 @@ footer { flex: none; padding: 10px 16px 12px; display: flex; flex-direction: col
 @media (prefers-reduced-motion: reduce) { body.playing #bunny .ear, #bunny.hop, .bigbunny .ear.l, .bigbunny .ear.r, #splash .title { animation: none; } }
 /* title page and gallery */
 .screen { display: none; flex: 1; min-height: 0; }
-body[data-screen=splash] #splash, body[data-screen=gallery] #gallery { display: flex; }
+body[data-screen=splash] #splash, body[data-screen=gallery] #gallery, body[data-screen=help] #help, body[data-screen=settings] #settings { display: flex; }
 body:not([data-screen=editor]) > header, body:not([data-screen=editor]) > main, body:not([data-screen=editor]) > footer { display: none; }
+#help { flex-direction: column; padding: 12px 16px; gap: 10px; overflow: auto; }
+#help .top { display: flex; align-items: center; gap: 10px; }
+#help .top h1 { margin: 0; }
+.helpcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+.helpcard { background: var(--card); border: 3px solid var(--deep); border-radius: 18px; padding: 10px 14px; }
+.helpcard h2 { color: var(--deep); font-size: 14px; letter-spacing: 1px; margin: 4px 0 8px; text-transform: uppercase; }
+.helpcard dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 0; }
+.helpcard dt { font-weight: 700; }
+.helpcard dd { margin: 0; font-weight: 500; color: #5a4c3a; }
+#walk { position: fixed; inset: 0; background: rgba(20,40,25,.55); display: grid; place-items: center; z-index: 100; padding: 20px; }
+#walk[hidden] { display: none; }
+.walkbox { display: flex; gap: 12px; align-items: flex-start; max-width: 430px; background: var(--card); border: 3px solid var(--deep); border-radius: 20px; padding: 16px; }
+.walkbox .walkbunny { width: 60px; height: 66px; flex: none; }
+.walkbox p { margin: 4px 0 12px; font-size: 16px; }
 #splash { align-items: center; justify-content: center; gap: 48px; padding: 24px; flex-wrap: wrap; overflow: auto; }
 #splash .who { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .bigbunny { width: 190px; height: 205px; }

@@ -29,6 +29,7 @@ const newBook = () => ({ id: newId(), name: 'Untitled', paper: 0, speed: 4, loop
 let doc = newBook(), dirty = false, readOnly = false;
 let cur = 0, tool = 'pen', size = 1, pat = 0, layer = 0, onion = true, timer = null, undoS = [], redoS = [];
 let sel = null, selecting = null, clip = null, hover = null, stampNo = 0, stampScale = 0;
+let helpBack = 'splash', walkStep = 0, walkDone = false;
 let traceGray = null, traceLevel = 128, traceDither = false, traceSnap = false;
 let ghostBack = 1, ghostAhead = false, playDir = 1, muted = false, holdSnap = false, playOnce = false, recActive = false, rec = null, recStream = null, recChunks = [], audioEl = null, audioSrc = null;
 let soundDest = null, videoActive = false, videoRec = null, videoChunks = [], videoDest = null, videoTrackEl = null, videoSrcNode = null;
@@ -375,6 +376,38 @@ function copyLayerToNext() {
 }
 function hop() { const b = $('bunny'); b.classList.remove('hop'); void b.getBoundingClientRect(); b.classList.add('hop'); }
 function say(t) { $('say').textContent = t; }
+
+// ---- help and the first-visit walk ----
+const WALK = [
+  'Draw on the page with the Pen. Pick a size or pattern if you like.',
+  'Press + Page to add the next drawing.',
+  'Use Ghost to see the page before while you draw.',
+  'Press Play, then try There and back.',
+  'Your books live in the Gallery. Save file keeps a copy outside the browser.',
+];
+function walkSeen() {
+  try { return localStorage.getItem('hopbook.walked') === '1'; } catch (e) { return walkDone; }
+}
+function finishWalk() {
+  walkDone = true;
+  try { localStorage.setItem('hopbook.walked', '1'); } catch (e) {}
+  $('walk').hidden = true;
+}
+function showWalkStep() {
+  $('walktext').textContent = WALK[walkStep];
+  $('walknext').textContent = walkStep === WALK.length - 1 ? 'Done' : 'Next';
+  $('walkskip').textContent = 'Skip';
+}
+function maybeWalk() {
+  if (location.search === '?selftest' || walkSeen()) return;
+  walkStep = 0; $('walk').hidden = false; showWalkStep();
+  const b = $('bunny').cloneNode(true); b.removeAttribute('id'); b.classList.add('walkbunny'); $('walkbunny').replaceChildren(b);
+}
+function nextWalk() {
+  if (walkStep >= WALK.length - 1) return finishWalk();
+  walkStep++; showWalkStep();
+}
+function openHelp(from) { helpBack = from; screen('help'); }
 
 // ---- screen ----
 let thumbs = [], dragPage = null, gallerySort = 'newest', galleryQuery = '';
@@ -776,7 +809,10 @@ let ticker = null, shows = [];
 function showOn(c, book) { shows.push({ c: c.getContext('2d'), im: c.getContext('2d').createImageData(W, H), book, i: 0 }); paint(shows[shows.length - 1].c, shows[shows.length - 1].im, indices(book.pages[0]), book.paper); }
 function screen(name) {
   stop(); saveNow(); clearInterval(ticker); shows = []; document.body.dataset.screen = name;
-  if (name === 'splash') buildSplash(); else if (name === 'gallery') buildGallery(); else { fit(); rebuildStrip(); refresh(); }
+  if (name === 'splash') buildSplash();
+  else if (name === 'gallery') buildGallery();
+  else if (name === 'help') $('h-back').focus();
+  else { fit(); rebuildStrip(); refresh(); maybeWalk(); }
   if (name !== 'editor') ticker = setInterval(() => { for (const s of shows) { s.i = (s.i + 1) % s.book.pages.length; paint(s.c, s.im, indices(s.book.pages[s.i]), s.book.paper); } }, 125);
 }
 function openBook(b) {
@@ -956,6 +992,8 @@ on('dup', () => { stop(); addPage(clonePage(doc.pages[cur])); });
 on('del', () => { stop(); if (doc.pages.length < 2) return; removePage(cur); say('Page removed. Undo brings it back.'); });
 on('new', () => openBook(newBook()));
 on('togallery', () => screen('gallery')); on('g-back', () => screen('splash')); on('s-gal', () => screen('gallery'));
+on('s-help', () => openHelp('splash')); on('e-help', () => openHelp('editor')); on('h-back', () => screen(helpBack));
+on('walknext', nextWalk); on('walkskip', finishWalk);
 $('g-search').oninput = e => { galleryQuery = e.target.value; buildGallery(); };
 $('g-sort').onchange = e => { gallerySort = e.target.value; buildGallery(); };
 on('g-backup', () => store.all(list => download('hopbook-backup.json', new Blob([backupText(list)], { type: 'application/json' }))));
@@ -1274,6 +1312,12 @@ function selftest() {
   ok('a trace can be undone', doc.pages[0].l[1][0] === 0);
   traceGray = null; layer = 0; traceLevel = 128; traceDither = false; traceSnap = false;
   ok('the trace controls are there', !!$('trace') && !!$('tracelevel') && !!$('tracedither') && !!$('tracefile'));
+  ok('the help page lists every tool and key', document.querySelectorAll('#help dt').length >= 25 && $('help').textContent.includes('Space') && $('help').textContent.includes('Ctrl+Z') && !!$('s-help') && !!$('e-help') && !!$('h-back'));
+  let walkStart = false, walkEnd = false;
+  try { localStorage.removeItem('hopbook.walked'); } catch (e) {}
+  walkStart = walkSeen(); finishWalk(); walkEnd = walkSeen();
+  try { localStorage.removeItem('hopbook.walked'); } catch (e) {}
+  ok('the first-visit walk has five steps and remembers being finished', WALK.length === 5 && !walkStart && walkEnd && $('walkskip').textContent === 'Skip' && !!$('walknext'));
   const keepDoc = doc, keepCur = cur;
   doc = { id: 'u', name: 'Undo', paper: 0, speed: 5, loop: true, pages: [blankPage(), blankPage(), blankPage()] };
   cur = 0; undoS = []; redoS = [];
