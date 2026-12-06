@@ -1,7 +1,7 @@
 # Hopbook
 
 A flipbook animation pad with a rabbit on it. Draw a little on each page, press Play and watch it hop.
-It runs in a browser, offline, with nothing to install, on a computer or a phone (upright or on its side).
+It runs in a browser, on a computer, or a phone. 
 
 ![Hopbook with the Hop along example open](docs/screenshot.png)
 
@@ -32,7 +32,6 @@ writes them to a file you can keep.
 - The gallery has five examples; open a copy of one and take it apart.
 - For developers: `./test.sh` runs the self-check in headless Chromium and prints PASS or FAIL;
   `./hopbook.py --check` does the same in the Linux window. `win/build.sh` builds the Windows zip.
-- Android is on the way: `android/build.sh` builds an APK, but it has not been tried on a phone yet.
 
 ## License
 
